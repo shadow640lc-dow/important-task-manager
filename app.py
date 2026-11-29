@@ -580,7 +580,13 @@ class ImportantTaskManager(QMainWindow):
         # ADD TASK PANEL
         add_panel = QFrame()
         add_panel.setObjectName("panel")
-        add_layout = QHBoxLayout(add_panel)
+
+        add_layout = QVBoxLayout(add_panel)
+        add_layout.setSpacing(8)
+
+        primary_row = QHBoxLayout()
+        options_row = QHBoxLayout()
+        options_row.setSpacing(8)
 
         self.task_input = QLineEdit()
         self.task_input.setPlaceholderText(
@@ -597,7 +603,10 @@ class ImportantTaskManager(QMainWindow):
         )
 
         self.date_edit = QDateEdit()
+        self.date_edit.setFixedWidth(132)
+
         self.time_edit = QTimeEdit()
+        self.time_edit.setFixedWidth(96)
 
         now = datetime.now()
         setup_due_widgets(
@@ -627,16 +636,30 @@ class ImportantTaskManager(QMainWindow):
         self.bill_amount.setToolTip("Bill amount")
         self.bill_amount.setFixedWidth(110)
 
-        self.bill_check.toggled.connect(self.bill_amount.setEnabled)
+        self.bill_repeat_check = QCheckBox("MONTHLY")
+        self.bill_repeat_check.setEnabled(False)
+        self.bill_repeat_check.setToolTip(
+            "Repeat this bill every month on the due day"
+        )
 
-        add_layout.addWidget(self.task_input, 4)
-        add_layout.addWidget(self.priority_combo, 1)
-        add_layout.addWidget(self.due_check)
-        add_layout.addWidget(self.date_edit, 1)
-        add_layout.addWidget(self.time_edit, 1)
-        add_layout.addWidget(self.bill_check)
-        add_layout.addWidget(self.bill_amount)
-        add_layout.addWidget(add_button, 1)
+        self.bill_check.toggled.connect(self._sync_bill_controls)
+        self.bill_repeat_check.toggled.connect(self._sync_bill_repeat)
+
+        primary_row.addWidget(self.task_input, 1)
+        primary_row.addWidget(self.priority_combo)
+        primary_row.addWidget(add_button)
+
+        options_row.addWidget(self.due_check)
+        options_row.addWidget(self.date_edit)
+        options_row.addWidget(self.time_edit)
+        options_row.addSpacing(12)
+        options_row.addWidget(self.bill_check)
+        options_row.addWidget(self.bill_amount)
+        options_row.addWidget(self.bill_repeat_check)
+        options_row.addStretch()
+
+        add_layout.addLayout(primary_row)
+        add_layout.addLayout(options_row)
 
         root.addWidget(add_panel)
 
@@ -1310,6 +1333,18 @@ class ImportantTaskManager(QMainWindow):
     # ------------------------------------------------------------------
     # Actions
     # ------------------------------------------------------------------
+    def _sync_bill_controls(self, enabled):
+        self.bill_amount.setEnabled(enabled)
+        self.bill_repeat_check.setEnabled(enabled)
+
+        if not enabled:
+            self.bill_repeat_check.setChecked(False)
+
+    def _sync_bill_repeat(self, enabled):
+        if enabled:
+            # A monthly bill needs a date to repeat from.
+            self.due_check.setChecked(True)
+
     def add_task(self):
         title = self.task_input.text().strip()
 
@@ -1330,6 +1365,7 @@ class ImportantTaskManager(QMainWindow):
 
             is_bill = self.bill_check.isChecked()
             amount = self.bill_amount.value() if is_bill else None
+            monthly = is_bill and self.bill_repeat_check.isChecked()
 
             if is_bill and due_date is None:
                 QMessageBox.warning(
@@ -1345,6 +1381,8 @@ class ImportantTaskManager(QMainWindow):
                 priority=self.priority_combo.currentText(),
                 due_date=due_date,
                 due_time=due_time,
+                recurring=monthly,
+                recurrence="monthly" if monthly else None,
                 is_bill=is_bill,
                 amount=amount,
             )
@@ -1360,11 +1398,13 @@ class ImportantTaskManager(QMainWindow):
         self.task_input.clear()
         self.bill_check.setChecked(False)
         self.bill_amount.setValue(0)
+        self.bill_repeat_check.setChecked(False)
         self.load_tasks()
         self.select_task(task_id)
 
         if is_bill:
-            due_note = f" (bill ${amount:.2f})"
+            due_note = f" (bill ${amount:.2f}"
+            due_note += ", monthly)" if monthly else ")"
         elif due_date is None:
             due_note = " (no due date)"
         else:

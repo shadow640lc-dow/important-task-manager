@@ -1042,3 +1042,41 @@ def test_month_summary_follows_the_shown_page(window):
     window.calendar.setCurrentPage(year, month)
 
     assert "No bills this month" in window.month_summary.text()
+
+
+def test_monthly_bill_option_requires_a_bill(window):
+    assert not window.bill_repeat_check.isEnabled()
+
+    window.bill_check.setChecked(True)
+    assert window.bill_repeat_check.isEnabled()
+
+    window.bill_check.setChecked(False)
+    assert not window.bill_repeat_check.isEnabled()
+    assert not window.bill_repeat_check.isChecked()
+
+
+def test_monthly_bill_turns_on_the_due_date(window):
+    window.due_check.setChecked(False)
+    window.bill_check.setChecked(True)
+    window.bill_repeat_check.setChecked(True)
+
+    assert window.due_check.isChecked()
+
+
+def test_add_monthly_bill_from_the_panel(window):
+    window.date_edit.setDate(QDate(2026, 1, 31))
+    window.bill_check.setChecked(True)
+    window.bill_amount.setValue(50)
+    window.bill_repeat_check.setChecked(True)
+    window.task_input.setText("Rent")
+    window.add_task()
+
+    task = list_tasks()[0]
+
+    assert task["is_bill"] == 1
+    assert task["amount"] == 50.0
+    assert task["due_date"] == "2026-01-31"
+    assert task["recurring"] == 1
+    assert task["recurrence"] == "monthly"
+
+    assert not window.bill_repeat_check.isChecked()

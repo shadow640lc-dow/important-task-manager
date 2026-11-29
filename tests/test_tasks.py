@@ -751,3 +751,25 @@ def test_check_due_tasks_notifies_a_due_bill_once(monkeypatch):
 
     # Already reminded today, so the next check is quiet.
     assert check_due_tasks() == 0
+
+
+def test_monthly_bill_rolls_to_the_next_month():
+    from tasks import complete_recurring_task
+
+    task_id = create_task(
+        "Rent",
+        due_date="2026-01-31",
+        is_bill=True,
+        amount=1200,
+        recurring=True,
+        recurrence="monthly",
+    )
+
+    result = complete_recurring_task(task_id)
+    next_task = result["next_task"]
+
+    assert next_task["due_date"] == "2026-02-28"
+    assert next_task["recurring"] == 1
+    assert next_task["recurrence"] == "monthly"
+    assert next_task["is_bill"] == 1
+    assert next_task["amount"] == 1200.0
