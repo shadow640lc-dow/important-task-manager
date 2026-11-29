@@ -1,6 +1,8 @@
 import calendar
 from datetime import date, datetime, timedelta
 
+from config import BILL_REMINDER_DAYS_BEFORE
+
 VALID_RECURRENCES = {
     "daily",
     "weekly",
@@ -108,11 +110,16 @@ def is_task_due_for_notification(task, now=None):
     if not task.get("due_date"):
         return False
 
-    if not task.get("due_time"):
-        return False
-
     if now is None:
         now = datetime.now()
+
+    if not task.get("due_time"):
+        # A bill with only a date is reminded once a day from a few
+        # days before it is due. Plain tasks still need a time.
+        if not task.get("is_bill"):
+            return False
+
+        return _bill_due_for_notification(task, now)
 
     try:
         due = datetime.strptime(
@@ -140,6 +147,36 @@ def is_task_due_for_notification(task, now=None):
     # If the task was modified/recreated after the previous
     # notification, allow a new notification.
     return last_notification_time < due
+
+
+def _bill_due_for_notification(task, now):
+    """Return True when a date-only bill should remind the user today."""
+
+    try:
+        due_date = datetime.strptime(
+            task["due_date"], "%Y-%m-%d"
+        ).date()
+    except ValueError:
+        return False
+
+    remind_from = due_date - timedelta(
+        days=BILL_REMINDER_DAYS_BEFORE
+    )
+
+    if now.date() < remind_from:
+        return False
+
+    last_notified = task.get("last_notified_at")
+
+    if not last_notified:
+        return True
+
+    try:
+        last_date = datetime.fromisoformat(last_notified).date()
+    except ValueError:
+        return True
+
+    return last_date < now.date()
 
 
 def check_due_tasks():

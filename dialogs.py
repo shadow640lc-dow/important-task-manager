@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QDateEdit,
     QDialog,
     QDialogButtonBox,
+    QDoubleSpinBox,
     QFormLayout,
     QHBoxLayout,
     QLabel,
@@ -142,6 +143,32 @@ class EditTaskDialog(QDialog):
 
         form.addRow("EVERY", self.recurrence_combo)
 
+        bill_row = QWidget()
+
+        bill_layout = QHBoxLayout(bill_row)
+        bill_layout.setContentsMargins(0, 0, 0, 0)
+        bill_layout.setSpacing(6)
+
+        self.bill_check = QCheckBox("THIS IS A BILL")
+        self.bill_amount = QDoubleSpinBox()
+        self.bill_amount.setPrefix("$")
+        self.bill_amount.setDecimals(2)
+        self.bill_amount.setMaximum(1_000_000.00)
+        self.bill_amount.setValue(float(task.get("amount") or 0))
+
+        is_bill = bool(task.get("is_bill"))
+        self.bill_check.setChecked(is_bill)
+        self.bill_amount.setEnabled(is_bill)
+        self.bill_check.toggled.connect(
+            self.bill_amount.setEnabled
+        )
+
+        bill_layout.addWidget(self.bill_check)
+        bill_layout.addWidget(self.bill_amount)
+        bill_layout.addStretch()
+
+        form.addRow("BILL", bill_row)
+
         root.addLayout(form)
 
         hint = QLabel(
@@ -168,6 +195,7 @@ class EditTaskDialog(QDialog):
         )
 
         recurring = self.recurrence_check.isChecked()
+        is_bill = self.bill_check.isChecked()
 
         return {
             "title": self.title_input.text().strip(),
@@ -177,6 +205,8 @@ class EditTaskDialog(QDialog):
             "due_time": due_time,
             "recurring": int(recurring),
             "recurrence": self.recurrence_combo.currentData() if recurring else None,
+            "is_bill": int(is_bill),
+            "amount": round(self.bill_amount.value(), 2) if is_bill else None,
         }
 
     def accept(self):
@@ -193,6 +223,15 @@ class EditTaskDialog(QDialog):
                 "Due Date Required",
                 "Recurring tasks need a due date so the next "
                 "occurrence can be calculated.",
+            )
+            return
+
+        if self.bill_check.isChecked() and not self.due_check.isChecked():
+            QMessageBox.warning(
+                self,
+                "Due Date Required",
+                "Bills need a due date so reminders and the "
+                "calendar can show them.",
             )
             return
 
@@ -220,8 +259,9 @@ class AboutDialog(QDialog):
         root.addWidget(version)
 
         description = QLabel(
-            "Local-first task manager with due dates, recurring tasks "
-            "and desktop reminders. All data stays on this computer."
+            "Local-first task manager with due dates, a calendar, "
+            "bills, recurring tasks and desktop reminders. "
+            "All data stays on this computer."
         )
         description.setWordWrap(True)
         root.addWidget(description)

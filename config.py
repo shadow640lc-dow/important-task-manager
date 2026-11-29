@@ -15,6 +15,10 @@ PROJECT_URL = "https://github.com/shadow640lc-dow/important-task-manager"
 # desktop reminder (seconds).
 REMINDER_INTERVAL_SECONDS = 30
 
+# Bills without a due time get a reminder starting this many days
+# before their due date, once per day.
+BILL_REMINDER_DAYS_BEFORE = 3
+
 # Window size used the first time the app is opened.
 DEFAULT_WINDOW_WIDTH = 1250
 DEFAULT_WINDOW_HEIGHT = 800

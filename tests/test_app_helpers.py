@@ -10,6 +10,7 @@ from app import (
     build_filters,
     export_csv,
     export_json,
+    format_agenda_row,
     format_task_row,
     sort_tasks,
 )
@@ -26,6 +27,8 @@ def make_task(**overrides):
         "completed": 0,
         "recurring": 0,
         "recurrence": None,
+        "is_bill": 0,
+        "amount": None,
         "created_at": "2026-10-01 09:00:00",
         "completed_at": None,
     }
@@ -82,6 +85,7 @@ def test_filter_predicates():
         for task in tasks
         if not task["due_date"]
     }
+    assert matching("BILLS") == set()
 
 
 def test_completed_tasks_excluded_from_priority_filters():
@@ -114,6 +118,55 @@ def test_format_task_row_columns_align_with_header():
 
     assert TASK_LIST_HEADER.index("PRIORITY") - 1 == row.index("[")
     assert TASK_LIST_HEADER.index("DUE") == row.index("2026-10-10")
+
+
+def test_bill_filter_and_row_mark():
+    bill = make_task(
+        id=21,
+        title="Electricity",
+        due_date="2026-10-09",
+        is_bill=1,
+        amount=84.5,
+    )
+    paid = make_task(id=22, is_bill=1, amount=20, completed=1)
+    plain = make_task(id=23)
+
+    predicates = dict(build_filters(set(), "2026-10-05"))
+
+    assert predicates["BILLS"](bill)
+    assert not predicates["BILLS"](paid)
+    assert not predicates["BILLS"](plain)
+
+    assert "BILL $84.50" in format_task_row(bill)
+    assert "BILL" not in format_task_row(plain)
+
+
+def test_bill_without_amount_is_still_marked():
+    assert "BILL" in format_task_row(
+        make_task(id=24, is_bill=1, amount=None)
+    )
+
+
+def test_agenda_row_shows_time_and_bill_amount():
+    row = format_agenda_row(
+        make_task(
+            id=25,
+            title="Rent",
+            due_time="09:00",
+            is_bill=1,
+            amount=1200,
+        )
+    )
+
+    assert "09:00" in row
+    assert "Rent" in row
+    assert "BILL $1200.00" in row
+
+
+
+def test_agenda_row_without_time_uses_placeholder():
+    assert "--:--" in format_agenda_row(make_task(due_time=None))
+
 
 
 def test_format_task_row_marks_overdue_and_recurring():

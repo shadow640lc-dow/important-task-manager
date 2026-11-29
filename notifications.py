@@ -132,9 +132,19 @@ def send_task_reminder(task):
     Send a notification for a task.
     """
 
-    title = f"Task Due: {task['title']}"
+    is_bill = bool(task.get("is_bill"))
+    title = (
+        f"Bill Due: {task['title']}"
+        if is_bill
+        else f"Task Due: {task['title']}"
+    )
 
     message_parts = []
+
+    if is_bill and task.get("amount") is not None:
+        message_parts.append(
+            f"Amount: ${float(task['amount']):.2f}"
+        )
 
     if task.get("due_date"):
         due = task["due_date"]

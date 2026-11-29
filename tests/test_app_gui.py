@@ -16,15 +16,21 @@ import csv
 import json
 
 import pytest
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QDate, QSettings, Qt
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 import database
 from app import FILTER_LABELS, TASK_LIST_HEADER, ImportantTaskManager
-from config import APP_VERSION, PROJECT_URL
+from config import APP_VERSION, PROJECT_URL, RED
 from database import initialize_database
-from tasks import complete_task, create_task, get_task, list_tasks
+from tasks import (
+    complete_task,
+    create_task,
+    delete_task,
+    get_task,
+    list_tasks,
+)
 
 
 @pytest.fixture(scope="session")
@@ -387,6 +393,8 @@ def test_edit_dialog_reads_and_writes_every_field(window):
         "due_time": "14:30",
         "recurring": 1,
         "recurrence": "monthly",
+        "is_bill": 0,
+        "amount": None,
     }
 
     dialog.accept()
@@ -875,3 +883,135 @@ def test_columns_align_in_real_pixels(qapp, window):
 
     assert len(priority_starts) == 1, f"PRIORITY column misaligned: {priority_starts}"
     assert len(due_starts) == 1, f"DUE column misaligned: {due_starts}"
+
+
+# ----------------------------------------------------------------------
+# Calendar and bills
+# ----------------------------------------------------------------------
+def today_text():
+    return QDate.currentDate().toString("yyyy-MM-dd")
+
+
+def agenda_titles(window):
+    return [
+        window.day_agenda.item(row).text()
+        for row in range(window.day_agenda.count())
+        if window.day_agenda.item(row).flags()
+        & Qt.ItemFlag.ItemIsSelectable
+    ]
+
+
+def test_calendar_marks_days_and_lists_the_agenda(window):
+    create_task("Plain task", due_date=today_text())
+    create_task(
+        "Rent",
+        due_date=today_text(),
+        is_bill=True,
+        amount=1200,
+    )
+    window.load_tasks()
+
+    today = QDate.currentDate()
+
+    # A bill on the same day wins the colour so it is never hidden.
+    fmt = window.calendar.dateTextFormat(today)
+    assert fmt.foreground().color().name() == RED
+
+    window.calendar.setSelectedDate(today)
+    window.refresh_day_agenda()
+
+    rows = agenda_titles(window)
+
+    assert any("Rent" in row and "BILL $1200.00" in row for row in rows)
+    assert any("Plain task" in row for row in rows)
+
+
+def test_calendar_marks_clear_when_a_task_is_deleted(window):
+    day = QDate.currentDate()
+
+    task_id = create_task("Only task", due_date=today_text())
+    window.load_tasks()
+
+    assert window.calendar.dateTextFormat(day).foreground().style() != (
+        Qt.BrushStyle.NoBrush
+    )
+
+    delete_task(task_id)
+    window.load_tasks()
+
+    assert window.calendar.dateTextFormat(day).foreground().style() == (
+        Qt.BrushStyle.NoBrush
+    )
+
+
+def test_agenda_double_click_opens_the_task_in_the_list(window):
+    task_id = create_task("Dentist", due_date=today_text())
+    window.load_tasks()
+
+    window.calendar.setSelectedDate(QDate.currentDate())
+    window.refresh_day_agenda()
+
+    window.open_calendar_task(window.day_agenda.item(0))
+
+    assert window.view_tabs.currentIndex() == 0
+    assert window.selected_task()["id"] == task_id
+
+
+def test_add_bill_from_the_panel(window):
+    window.due_check.setChecked(True)
+    window.date_edit.setDate(QDate.currentDate())
+    window.bill_check.setChecked(True)
+    window.bill_amount.setValue(42.5)
+    window.task_input.setText("Internet")
+    window.add_task()
+
+    task = list_tasks()[0]
+
+    assert task["is_bill"] == 1
+    assert task["amount"] == 42.5
+
+    # The bill controls reset so the next task is a plain task.
+    assert not window.bill_check.isChecked()
+    assert not window.bill_amount.isEnabled()
+
+    assert "BILLS:      1" in window.stats.text()
+
+
+def test_edit_dialog_round_trips_bill_fields(window):
+    from dialogs import EditTaskDialog
+
+    task_id = create_task(
+        "Rent",
+        due_date=today_text(),
+        is_bill=True,
+        amount=900,
+    )
+
+    dialog = EditTaskDialog(get_task(task_id), parent=window)
+
+    assert dialog.bill_check.isChecked()
+    assert dialog.bill_amount.value() == 900
+
+    dialog.bill_amount.setValue(950)
+
+    values = dialog.values()
+
+    assert values["is_bill"] == 1
+    assert values["amount"] == 950
+
+
+def test_add_bill_without_due_date_is_rejected(window, monkeypatch):
+    warnings = []
+    monkeypatch.setattr(
+        QMessageBox,
+        "warning",
+        lambda *args, **kwargs: warnings.append(args[2]),
+    )
+
+    window.due_check.setChecked(False)
+    window.bill_check.setChecked(True)
+    window.task_input.setText("Rent")
+    window.add_task()
+
+    assert warnings and "due date" in warnings[0].lower()
+    assert list_tasks() == []

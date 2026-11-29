@@ -1,8 +1,14 @@
+from datetime import date, datetime, timedelta
+
 import pytest
 
 import database
+from config import BILL_REMINDER_DAYS_BEFORE
 from database import initialize_database
-from scheduler import check_due_tasks
+from scheduler import (
+    check_due_tasks,
+    is_task_due_for_notification,
+)
 from tasks import (
     complete_task,
     create_task,
@@ -600,3 +606,148 @@ def test_check_due_tasks_ignores_completed_tasks(monkeypatch):
 
     assert check_due_tasks() == 0
     assert notifications == []
+
+
+# ----------------------------------------------------------------------
+# Bills
+# ----------------------------------------------------------------------
+def test_create_bill_stores_amount():
+    task_id = create_task(
+        "Rent",
+        due_date="2026-12-01",
+        is_bill=True,
+        amount=1200,
+    )
+
+    task = get_task(task_id)
+
+    assert task["is_bill"] == 1
+    assert task["amount"] == 1200.0
+
+
+def test_plain_task_ignores_an_amount():
+    task_id = create_task("Chore", amount=50)
+
+    task = get_task(task_id)
+
+    assert task["is_bill"] == 0
+    assert task["amount"] is None
+
+
+def test_bill_amount_must_be_non_negative():
+    with pytest.raises(ValueError):
+        create_task("Rent", is_bill=True, amount=-5)
+
+    with pytest.raises(ValueError):
+        create_task("Rent", is_bill=True, amount="lots")
+
+
+def test_update_task_can_toggle_bill_and_clears_amount():
+    task_id = create_task("Water", due_date="2026-12-02", is_bill=True, amount=30)
+
+    update_task(task_id, is_bill=False)
+
+    task = get_task(task_id)
+
+    assert task["is_bill"] == 0
+    assert task["amount"] is None
+
+
+def make_bill_task(**overrides):
+    task = {
+        "id": 1,
+        "title": "Rent",
+        "due_date": date.today().isoformat(),
+        "due_time": None,
+        "priority": "High",
+        "completed": 0,
+        "recurring": 0,
+        "recurrence": None,
+        "is_bill": 1,
+        "amount": 1200.0,
+        "last_notified_at": None,
+    }
+
+    task.update(overrides)
+
+    return task
+
+
+def test_bill_reminder_starts_a_few_days_before():
+    far = date.today() + timedelta(
+        days=BILL_REMINDER_DAYS_BEFORE + 1
+    )
+    assert not is_task_due_for_notification(
+        make_bill_task(due_date=far.isoformat())
+    )
+
+    soon = date.today() + timedelta(
+        days=BILL_REMINDER_DAYS_BEFORE - 1
+    )
+    assert is_task_due_for_notification(
+        make_bill_task(due_date=soon.isoformat())
+    )
+
+
+def test_bill_reminder_fires_once_per_day():
+    task = make_bill_task()
+
+    assert is_task_due_for_notification(task)
+
+    task["last_notified_at"] = datetime.now().isoformat(
+        timespec="seconds"
+    )
+    assert not is_task_due_for_notification(task)
+
+    task["last_notified_at"] = (
+        datetime.now() - timedelta(days=1)
+    ).isoformat(timespec="seconds")
+    assert is_task_due_for_notification(task)
+
+
+def test_date_only_plain_task_does_not_remind():
+    assert not is_task_due_for_notification(make_bill_task(is_bill=0))
+
+
+def test_completed_bill_does_not_remind():
+    assert not is_task_due_for_notification(
+        make_bill_task(completed=1)
+    )
+
+
+def test_bill_reminder_sends_a_bill_notification(monkeypatch):
+    from notifications import send_task_reminder
+
+    sent = []
+    monkeypatch.setattr(
+        "notifications.send_notification",
+        lambda title, message, urgency: sent.append(
+            (title, message, urgency)
+        ),
+    )
+
+    send_task_reminder(make_bill_task())
+
+    assert sent[0][0] == "Bill Due: Rent"
+    assert "Amount: $1200.00" in sent[0][1]
+
+
+def test_check_due_tasks_notifies_a_due_bill_once(monkeypatch):
+    task_id = create_task(
+        "Internet",
+        due_date=date.today().isoformat(),
+        is_bill=True,
+        amount=60,
+    )
+
+    sent = []
+    monkeypatch.setattr(
+        "notifications.send_task_reminder",
+        lambda task: sent.append(task["id"]),
+    )
+
+    assert check_due_tasks() == 1
+    assert sent == [task_id]
+
+    # Already reminded today, so the next check is quiet.
+    assert check_due_tasks() == 0

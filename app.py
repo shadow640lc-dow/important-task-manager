@@ -5,18 +5,22 @@ from datetime import datetime
 
 from PySide6.QtCore import QDate, QSettings, Qt, QTime, QTimer
 from PySide6.QtGui import (
+    QBrush,
     QColor,
     QFont,
     QFontDatabase,
     QKeySequence,
     QShortcut,
+    QTextCharFormat,
 )
 from PySide6.QtWidgets import (
     QApplication,
+    QCalendarWidget,
     QCheckBox,
     QComboBox,
     QDateEdit,
     QDialog,
+    QDoubleSpinBox,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -27,6 +31,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QTabWidget,
     QTimeEdit,
     QVBoxLayout,
     QWidget,
@@ -80,6 +85,7 @@ FILTER_LABELS = [
     "HIGH PRIORITY",
     "CRITICAL",
     "RECURRING",
+    "BILLS",
     "NO DATE",
 ]
 
@@ -95,11 +101,15 @@ EXPORT_FIELDS = [
     "completed",
     "recurring",
     "recurrence",
+    "is_bill",
+    "amount",
     "created_at",
     "completed_at",
 ]
 
 TITLE_WIDTH = 32
+
+AGENDA_TITLE_WIDTH = 34
 
 TASK_LIST_HEADER = (
     f"{'ST':<2}  {'TASK':<{TITLE_WIDTH}}  "
@@ -124,6 +134,9 @@ def build_filters(overdue_ids, today):
         ),
         "RECURRING": lambda task: (
             task["recurring"] and not task["completed"]
+        ),
+        "BILLS": lambda task: (
+            task.get("is_bill") and not task["completed"]
         ),
         "NO DATE": lambda task: not task["due_date"],
     }
@@ -152,6 +165,13 @@ def format_task_row(task, overdue_ids=frozenset()):
         marks.append("OVERDUE")
     if task["recurring"]:
         marks.append("\u21bb")
+    if task.get("is_bill"):
+        amount = task.get("amount")
+        marks.append(
+            f"BILL ${amount:.2f}"
+            if amount is not None
+            else "BILL"
+        )
 
     suffix = f" {' '.join(marks)}" if marks else ""
 
@@ -159,6 +179,30 @@ def format_task_row(task, overdue_ids=frozenset()):
         f"{status:<2}  {title:<{TITLE_WIDTH}}  "
         f"[{task['priority']:<8}]  {due:<16}{suffix}"
     )
+
+
+def format_agenda_row(task):
+    """Render one row for the calendar's selected-day agenda."""
+
+    status = "\u2713" if task["completed"] else "\u25a1"
+    when = task["due_time"] or "--:--"
+
+    title = task["title"]
+    if len(title) > AGENDA_TITLE_WIDTH:
+        title = title[: AGENDA_TITLE_WIDTH - 1] + "\u2026"
+
+    marks = []
+    if task.get("is_bill"):
+        amount = task.get("amount")
+        marks.append(
+            f"BILL ${amount:.2f}"
+            if amount is not None
+            else "BILL"
+        )
+
+    suffix = f"  {' '.join(marks)}" if marks else ""
+
+    return f"{status}  {when}  {title}{suffix}"
 
 
 def sort_tasks(tasks, order):
@@ -247,6 +291,8 @@ class ImportantTaskManager(QMainWindow):
         self.settings = create_settings()
         self.all_tasks = []
         self.overdue_ids = set()
+        self.marked_dates = set()
+        self.current_day = datetime.now().strftime("%Y-%m-%d")
 
         self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
         self.resize(DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT)
@@ -262,7 +308,8 @@ class ImportantTaskManager(QMainWindow):
                 color: {GREEN};
             }}
 
-            QLineEdit, QComboBox, QDateEdit, QTimeEdit, QPlainTextEdit {{
+            QLineEdit, QComboBox, QDateEdit, QTimeEdit, QPlainTextEdit,
+            QDoubleSpinBox {{
                 background-color: #00140a;
                 border: 1px solid {GREEN_DIM};
                 border-radius: 4px;
@@ -273,7 +320,8 @@ class ImportantTaskManager(QMainWindow):
             }}
 
             QLineEdit:disabled, QComboBox:disabled,
-            QDateEdit:disabled, QTimeEdit:disabled {{
+            QDateEdit:disabled, QTimeEdit:disabled,
+            QDoubleSpinBox:disabled {{
                 color: {MUTED};
                 border-color: #07351c;
             }}
@@ -350,6 +398,82 @@ class ImportantTaskManager(QMainWindow):
                 background-color: #010b05;
                 border: 1px solid {GREEN_DIM};
                 border-radius: 6px;
+            }}
+
+            QTabWidget::pane {{
+                border: 1px solid {GREEN_DIM};
+                border-radius: 6px;
+                top: -1px;
+            }}
+
+            QTabBar::tab {{
+                background-color: #010b05;
+                color: {GREEN_DIM};
+                border: 1px solid {GREEN_DIM};
+                border-bottom: none;
+                border-top-left-radius: 4px;
+                border-top-right-radius: 4px;
+                padding: 8px 18px;
+                margin-right: 4px;
+                font-weight: bold;
+            }}
+
+            QTabBar::tab:selected {{
+                color: {GREEN};
+                background-color: #00140a;
+            }}
+
+            QTabBar::tab:hover {{
+                color: {GREEN};
+            }}
+
+            QCalendarWidget QWidget {{
+                background-color: #010b05;
+                color: {GREEN};
+            }}
+
+            QCalendarWidget QWidget#qt_calendar_navigationbar {{
+                background-color: #00140a;
+            }}
+
+            QCalendarWidget QToolButton {{
+                background-color: transparent;
+                border: none;
+                color: {GREEN};
+                padding: 4px;
+            }}
+
+            QCalendarWidget QToolButton:hover {{
+                background-color: {GREEN_DARK};
+            }}
+
+            QCalendarWidget QMenu {{
+                background-color: #00140a;
+                color: {GREEN};
+            }}
+
+            QCalendarWidget QSpinBox {{
+                background-color: #00140a;
+                color: {GREEN};
+                border: 1px solid {GREEN_DIM};
+            }}
+
+            QCalendarWidget QHeaderView::section {{
+                background-color: #00140a;
+                color: {CYAN};
+                border: none;
+                padding: 6px 0px;
+            }}
+
+            QCalendarWidget QAbstractItemView:enabled {{
+                background-color: #010b05;
+                color: {GREEN};
+                selection-background-color: {GREEN_DARK};
+                selection-color: {GREEN};
+            }}
+
+            QCalendarWidget QAbstractItemView:disabled {{
+                color: #275c3d;
             }}
 
             QStatusBar {{
@@ -465,11 +589,28 @@ class ImportantTaskManager(QMainWindow):
         add_button = QPushButton("+ ADD TASK")
         add_button.clicked.connect(self.add_task)
 
+        self.bill_check = QCheckBox("BILL")
+        self.bill_check.setToolTip(
+            "Track this as a bill and remind you before it is due"
+        )
+
+        self.bill_amount = QDoubleSpinBox()
+        self.bill_amount.setPrefix("$")
+        self.bill_amount.setDecimals(2)
+        self.bill_amount.setMaximum(1_000_000.00)
+        self.bill_amount.setEnabled(False)
+        self.bill_amount.setToolTip("Bill amount")
+        self.bill_amount.setFixedWidth(110)
+
+        self.bill_check.toggled.connect(self.bill_amount.setEnabled)
+
         add_layout.addWidget(self.task_input, 4)
         add_layout.addWidget(self.priority_combo, 1)
         add_layout.addWidget(self.due_check)
         add_layout.addWidget(self.date_edit, 1)
         add_layout.addWidget(self.time_edit, 1)
+        add_layout.addWidget(self.bill_check)
+        add_layout.addWidget(self.bill_amount)
         add_layout.addWidget(add_button, 1)
 
         root.addWidget(add_panel)
@@ -480,7 +621,7 @@ class ImportantTaskManager(QMainWindow):
         # SIDEBAR
         sidebar = QFrame()
         sidebar.setObjectName("panel")
-        sidebar.setFixedWidth(210)
+        sidebar.setFixedWidth(235)
 
         side = QVBoxLayout(sidebar)
 
@@ -489,6 +630,10 @@ class ImportantTaskManager(QMainWindow):
         side.addWidget(side_title)
 
         self.filter_list = QListWidget()
+        # Ten filters need to fit without a scrollbar eating the width.
+        self.filter_list.setStyleSheet(
+            "QListWidget::item { padding: 7px 8px; }"
+        )
         self.filter_list.addItems(FILTER_LABELS)
         self.filter_list.setCurrentRow(0)
         side.addWidget(self.filter_list)
@@ -545,7 +690,12 @@ class ImportantTaskManager(QMainWindow):
         )
         task_layout.addWidget(self.detail_label)
 
-        body.addWidget(task_panel, 1)
+        self.view_tabs = QTabWidget()
+        self.view_tabs.setDocumentMode(True)
+        self.view_tabs.addTab(task_panel, "TASKS")
+        self.view_tabs.addTab(self.build_calendar_panel(), "CALENDAR")
+
+        body.addWidget(self.view_tabs, 1)
 
         root.addLayout(body, 1)
 
@@ -650,6 +800,75 @@ class ImportantTaskManager(QMainWindow):
             "Del delete  ·  F5 refresh  ·  double-click to edit"
         )
 
+    def build_calendar_panel(self):
+        """Build the calendar tab: a month view plus a day agenda."""
+
+        panel = QFrame()
+        panel.setObjectName("panel")
+
+        layout = QHBoxLayout(panel)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(12)
+
+        calendar_side = QVBoxLayout()
+        calendar_side.setSpacing(8)
+
+        self.calendar = QCalendarWidget()
+        self.calendar.setGridVisible(True)
+        self.calendar.setVerticalHeaderFormat(
+            QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader
+        )
+        self.calendar.setHorizontalHeaderFormat(
+            QCalendarWidget.HorizontalHeaderFormat.ShortDayNames
+        )
+        self.calendar.setSelectedDate(QDate.currentDate())
+        self.calendar.selectionChanged.connect(self.refresh_day_agenda)
+        self.calendar.currentPageChanged.connect(
+            self.apply_calendar_marks
+        )
+
+        today_button = QPushButton("TODAY")
+        today_button.clicked.connect(self.show_today)
+
+        calendar_side.addWidget(self.calendar, 1)
+        calendar_side.addWidget(today_button)
+
+        layout.addLayout(calendar_side, 3)
+
+        agenda_side = QVBoxLayout()
+        agenda_side.setSpacing(8)
+
+        self.day_label = QLabel()
+        self.day_label.setStyleSheet(
+            f"color: {CYAN}; font-weight: bold; padding: 4px;"
+        )
+
+        self.day_agenda = QListWidget()
+        self.day_agenda.setUniformItemSizes(True)
+        self.day_agenda.setToolTip(
+            "Double-click a task to open it in the task list"
+        )
+        self.day_agenda.itemDoubleClicked.connect(
+            self.open_calendar_task
+        )
+
+        legend = QLabel(
+            "RED = bills due   GREEN = tasks due   "
+            "Double-click a task to open it"
+        )
+        legend.setWordWrap(True)
+        legend.setStyleSheet(
+            f"color: {GREEN_DIM}; font-size: 11px; padding: 4px;"
+        )
+
+        agenda_side.addWidget(self.day_label)
+        agenda_side.addWidget(self.day_agenda, 1)
+        agenda_side.addWidget(legend)
+
+        layout.addLayout(agenda_side, 2)
+
+        return panel
+
     # ------------------------------------------------------------------
     # Settings
     # ------------------------------------------------------------------
@@ -723,9 +942,132 @@ class ImportantTaskManager(QMainWindow):
         now = datetime.now()
         self.clock.setText(now.strftime("%a %b %d %Y   %I:%M:%S %p"))
 
+        today = now.strftime("%Y-%m-%d")
+
+        # Crossing midnight changes what counts as overdue and what
+        # the calendar highlights, so refresh once when the day flips.
+        if today != self.current_day:
+            self.current_day = today
+            self.load_tasks()
+
+    # ------------------------------------------------------------------
+    # Calendar
+    # ------------------------------------------------------------------
+    def refresh_calendar(self):
+        self.apply_calendar_marks()
+        self.refresh_day_agenda()
+
+    def apply_calendar_marks(self, *_):
+        """Colour every day that has tasks or bills due."""
+
+        for day in self.marked_dates:
+            self.calendar.setDateTextFormat(
+                QDate(day.year, day.month, day.day),
+                QTextCharFormat(),
+            )
+
+        self.marked_dates = set()
+
+        days = {}
+
+        for task in self.all_tasks:
+            if not task["due_date"]:
+                continue
+
+            try:
+                day = datetime.strptime(
+                    task["due_date"], "%Y-%m-%d"
+                ).date()
+            except ValueError:
+                continue
+
+            counts = days.setdefault(
+                day, {"bills": 0, "tasks": 0, "done": 0}
+            )
+
+            if task["completed"]:
+                counts["done"] += 1
+            elif task.get("is_bill"):
+                counts["bills"] += 1
+            else:
+                counts["tasks"] += 1
+
+        for day, counts in days.items():
+            fmt = QTextCharFormat()
+            fmt.setFontWeight(QFont.Weight.Bold)
+
+            if counts["bills"]:
+                fmt.setForeground(QBrush(QColor(RED)))
+            elif counts["tasks"]:
+                fmt.setForeground(QBrush(QColor(GREEN)))
+            else:
+                fmt.setForeground(QBrush(QColor(MUTED)))
+
+            self.calendar.setDateTextFormat(
+                QDate(day.year, day.month, day.day), fmt
+            )
+            self.marked_dates.add(day)
+
+    def refresh_day_agenda(self, *_):
+        if not hasattr(self, "day_agenda"):
+            return
+
+        selected = self.calendar.selectedDate().toString("yyyy-MM-dd")
+        self.day_label.setText(f"AGENDA  //  {selected}")
+
+        tasks = [
+            task
+            for task in self.all_tasks
+            if task["due_date"] == selected
+        ]
+        tasks = sort_tasks(tasks, "DUE DATE")
+
+        self.day_agenda.clear()
+
+        for task in tasks:
+            item = QListWidgetItem(format_agenda_row(task))
+            item.setData(Qt.ItemDataRole.UserRole, task["id"])
+            item.setToolTip(self.describe_task(task))
+
+            if task["completed"]:
+                item.setForeground(QColor(MUTED))
+            elif task.get("is_bill"):
+                item.setForeground(QColor(AMBER))
+            elif task["priority"] == "Critical":
+                item.setForeground(QColor(RED))
+
+            self.day_agenda.addItem(item)
+
+        if not tasks:
+            empty = QListWidgetItem("   - nothing due this day -")
+            empty.setFlags(Qt.ItemFlag.NoItemFlags)
+            self.day_agenda.addItem(empty)
+
+    def show_today(self):
+        self.calendar.setSelectedDate(QDate.currentDate())
+        self.refresh_day_agenda()
+
+    def open_calendar_task(self, item):
+        task_id = item.data(Qt.ItemDataRole.UserRole)
+
+        if task_id is None:
+            return
+
+        self.view_tabs.setCurrentIndex(0)
+
+        if not self.select_task(task_id):
+            # The active filter hides the task; fall back to ALL TASKS.
+            self.search_input.clear()
+            self.filter_list.setCurrentRow(0)
+            self.apply_filter()
+            self.select_task(task_id)
+
     def load_tasks(self):
         self.all_tasks = list_tasks(include_completed=True)
         self.apply_filter()
+
+        if hasattr(self, "calendar"):
+            self.refresh_calendar()
 
     def apply_filter(self, *_):
         previous_id = self.selected_id()
@@ -788,18 +1130,37 @@ class ImportantTaskManager(QMainWindow):
         active = total - completed
         percent = int(completed * 100 / total) if total else 0
 
+        unpaid_bills = [
+            task
+            for task in self.all_tasks
+            if task.get("is_bill") and not task["completed"]
+        ]
+        bill_total = sum(
+            float(task["amount"] or 0) for task in unpaid_bills
+        )
+
         return (
             f"VIEW:\n{filter_label}\n\n"
             f"TASKS:      {total}\n"
             f"ACTIVE:     {active}\n"
             f"COMPLETED:  {completed}\n"
-            f"OVERDUE:    {len(self.overdue_ids)}\n\n"
+            f"OVERDUE:    {len(self.overdue_ids)}\n"
+            f"BILLS:      {len(unpaid_bills)}\n"
+            f"BILL TOTAL: ${bill_total:,.2f}\n\n"
             f"DONE:       {percent}%"
         )
 
     @staticmethod
     def describe_task(task):
         parts = []
+
+        if task.get("is_bill"):
+            amount = task.get("amount")
+            parts.append(
+                f"Bill ${amount:.2f}"
+                if amount is not None
+                else "Bill"
+            )
 
         if task["description"]:
             parts.append(task["description"])
@@ -900,11 +1261,25 @@ class ImportantTaskManager(QMainWindow):
                 self.time_edit,
             )
 
+            is_bill = self.bill_check.isChecked()
+            amount = self.bill_amount.value() if is_bill else None
+
+            if is_bill and due_date is None:
+                QMessageBox.warning(
+                    self,
+                    "Due Date Required",
+                    "Bills need a due date so reminders and the "
+                    "calendar can show them.",
+                )
+                return
+
             task_id = create_task(
                 title=title,
                 priority=self.priority_combo.currentText(),
                 due_date=due_date,
                 due_time=due_time,
+                is_bill=is_bill,
+                amount=amount,
             )
 
         except Exception as exc:
@@ -916,10 +1291,18 @@ class ImportantTaskManager(QMainWindow):
             return
 
         self.task_input.clear()
+        self.bill_check.setChecked(False)
+        self.bill_amount.setValue(0)
         self.load_tasks()
         self.select_task(task_id)
 
-        due_note = " (no due date)" if due_date is None else ""
+        if is_bill:
+            due_note = f" (bill ${amount:.2f})"
+        elif due_date is None:
+            due_note = " (no due date)"
+        else:
+            due_note = ""
+
         self.statusBar().showMessage(
             f"Added: {title}{due_note}", 4000
         )

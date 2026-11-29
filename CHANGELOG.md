@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Calendar tab that marks every day with tasks or bills and lists the
+  selected day's agenda; it refreshes whenever tasks change.
+- Bills: a task can be flagged as a bill with an amount, appears in a
+  dedicated view and the sidebar total, and reminds once a day starting
+  three days before its due date.
+
 ## [1.1.0] - 2026-11-21
 
 ### Added

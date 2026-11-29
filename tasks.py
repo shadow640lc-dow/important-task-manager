@@ -5,6 +5,23 @@ from database import connection
 VALID_PRIORITIES = {"Low", "Normal", "High", "Critical"}
 
 
+def normalize_amount(amount):
+    """Return a rounded, non-negative amount, or None when unset."""
+
+    if amount is None or amount == "":
+        return None
+
+    try:
+        value = float(amount)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Bill amount must be a number.") from exc
+
+    if value < 0:
+        raise ValueError("Bill amount cannot be negative.")
+
+    return round(value, 2)
+
+
 def create_task(
     title,
     description="",
@@ -13,6 +30,8 @@ def create_task(
     priority="Normal",
     recurring=False,
     recurrence=None,
+    is_bill=False,
+    amount=None,
 ):
     if not title or not title.strip():
         raise ValueError("Task title cannot be empty.")
@@ -22,12 +41,16 @@ def create_task(
             f"Invalid priority. Choose one of: {', '.join(sorted(VALID_PRIORITIES))}"
         )
 
+    is_bill = bool(is_bill)
+    amount = normalize_amount(amount) if is_bill else None
+
     with connection() as conn:
         cursor = conn.execute(
             """
             INSERT INTO tasks
-            (title, description, due_date, due_time, priority, recurring, recurrence)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            (title, description, due_date, due_time, priority, recurring,
+             recurrence, is_bill, amount)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 title.strip(),
@@ -37,6 +60,8 @@ def create_task(
                 priority,
                 int(recurring),
                 recurrence,
+                int(is_bill),
+                amount,
             ),
         )
 
@@ -108,6 +133,8 @@ def update_task(task_id, **fields):
         "priority",
         "recurring",
         "recurrence",
+        "is_bill",
+        "amount",
     }
 
     unknown = set(fields) - allowed_fields
@@ -130,6 +157,16 @@ def update_task(task_id, **fields):
 
     if "description" in fields and fields["description"] is not None:
         fields["description"] = fields["description"].strip()
+
+    if "amount" in fields:
+        fields["amount"] = normalize_amount(fields["amount"])
+
+    if "is_bill" in fields:
+        fields["is_bill"] = int(bool(fields["is_bill"]))
+
+        # A plain task must not keep a stale bill amount.
+        if not fields["is_bill"]:
+            fields["amount"] = None
 
     assignments = ", ".join(f"{field} = ?" for field in fields)
     values = list(fields.values())
@@ -281,6 +318,8 @@ def complete_recurring_task(task_id):
         priority=task["priority"],
         recurring=True,
         recurrence=task["recurrence"],
+        is_bill=task.get("is_bill"),
+        amount=task.get("amount"),
     )
 
     return {

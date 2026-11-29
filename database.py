@@ -142,6 +142,8 @@ def initialize_database():
                 completed INTEGER NOT NULL DEFAULT 0,
                 recurring INTEGER NOT NULL DEFAULT 0,
                 recurrence TEXT,
+                is_bill INTEGER NOT NULL DEFAULT 0,
+                amount REAL,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 completed_at TEXT,
                 last_notified_at TEXT
@@ -157,6 +159,17 @@ def initialize_database():
         if "last_notified_at" not in columns:
             conn.execute(
                 "ALTER TABLE tasks ADD COLUMN last_notified_at TEXT"
+            )
+
+        if "is_bill" not in columns:
+            conn.execute(
+                "ALTER TABLE tasks ADD COLUMN is_bill "
+                "INTEGER NOT NULL DEFAULT 0"
+            )
+
+        if "amount" not in columns:
+            conn.execute(
+                "ALTER TABLE tasks ADD COLUMN amount REAL"
             )
 
 
