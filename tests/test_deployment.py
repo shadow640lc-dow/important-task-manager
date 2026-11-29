@@ -230,3 +230,34 @@ def test_invalid_urgency_is_rejected_before_dispatch(monkeypatch):
 
     with pytest.raises(ValueError):
         notifications.send_notification("Title", "Body", urgency="loud")
+
+
+# ----------------------------------------------------------------------
+# Packaging
+# ----------------------------------------------------------------------
+def test_windows_installer_script_is_configured():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    script = (root / "packaging" / "windows-installer.iss").read_text(
+        encoding="utf-8"
+    )
+
+    assert "PrivilegesRequired=lowest" in script
+    assert "{localappdata}\\Programs\\ImportantTaskManager" in script
+    assert "important-task-manager-setup-{#AppVersion}" in script
+    assert "..\\dist\\{#AppExeName}" in script
+    assert "#define AppVersion" in script
+
+
+def test_release_workflow_publishes_the_installer():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    workflow = (
+        root / ".github" / "workflows" / "release.yml"
+    ).read_text(encoding="utf-8")
+
+    assert "windows-installer.iss" in workflow
+    assert "important-task-manager-windows-installer" in workflow
+    assert "*-setup-*.exe" in workflow

@@ -17,10 +17,13 @@ jobs:
         include:
           - os: ubuntu-latest
             artifact: important-task-manager-linux
+            binary: important-task-manager
           - os: macos-latest
             artifact: important-task-manager-macos
+            binary: important-task-manager
           - os: windows-latest
             artifact: important-task-manager-windows
+            binary: important-task-manager.exe
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -46,7 +49,38 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: dist/*
+          path: dist/${{ matrix.binary }}
+          if-no-files-found: error
+
+      - name: Build the Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+
+          if (-not (Test-Path $iscc)) {
+            throw "Inno Setup (ISCC.exe) was not found."
+          }
+
+          $version = "${{ github.ref_name }}".TrimStart("v")
+
+          & $iscc "/DAppVersion=$version" "packaging\windows-installer.iss"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "ISCC failed with exit code $LASTEXITCODE"
+          }
+
+          Get-ChildItem dist\*-setup-*.exe | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: important-task-manager-windows-installer
+          path: dist/*-setup-*.exe
           if-no-files-found: error
 
   publish:
@@ -61,14 +95,23 @@ jobs:
         # upload-artifact does not preserve file modes, so the Unix
         # binaries arrive as 0644 and would not run after unzipping.
         run: find dist -type f -name 'important-task-manager' -exec chmod +x {} +
+      - name: Collect the Windows installer
+        run: find dist -type f -name '*-setup-*.exe' -exec mv -t dist {} +
       - name: Zip each platform build
         run: |
           cd dist
           for dir in */; do
+            # Skip artifact folders that hold the installer, not a binary.
+            if [ ! -f "$dir/important-task-manager" ] \
+              && [ ! -f "$dir/important-task-manager.exe" ]; then
+              continue
+            fi
             (cd "$dir" && zip -r "../${dir%/}.zip" .)
           done
-          ls -lh ./*.zip
+          ls -lh ./*.zip ./*.exe
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.zip
+          files: |
+            dist/*.zip
+            dist/*-setup-*.exe
           generate_release_notes: true

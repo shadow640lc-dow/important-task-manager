@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.2] - 2026-11-29
+
+### Added
+
+- Windows installer built with Inno Setup and published next to the
+  portable zips: per-user install, Start Menu shortcut, optional desktop
+  icon and an uninstall entry, with tasks kept in `%LOCALAPPDATA%`.
+
 ## [1.2.1] - 2026-11-29
 
 ### Added

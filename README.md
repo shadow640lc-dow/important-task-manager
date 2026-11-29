@@ -91,6 +91,17 @@ Prebuilt binaries for Linux, macOS and Windows are attached to each
 [release](https://github.com/shadow640lc-dow/important-task-manager/releases).
 Pushing a `v*` tag builds and publishes them through GitHub Actions.
 
+### Windows
+
+Two options:
+
+- `important-task-manager-setup-<version>.exe` installs for the current user
+  (no administrator prompt), adds a Start Menu entry, offers an optional
+  desktop icon and appears in Settings -> Apps for easy removal. Tasks live
+  in `%LOCALAPPDATA%\ImportantTaskManager` and survive uninstalling.
+- `important-task-manager-windows.zip` is the portable option: unzip it
+  anywhere and run `important-task-manager.exe`.
+
 Build one yourself:
 
 ```bash
