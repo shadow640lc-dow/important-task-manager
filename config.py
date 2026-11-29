@@ -23,6 +23,10 @@ BILL_REMINDER_DAYS_BEFORE = 3
 DEFAULT_WINDOW_WIDTH = 1250
 DEFAULT_WINDOW_HEIGHT = 800
 
+# Below this width the sidebar is hidden and a filter dropdown takes
+# its place, so the task list keeps its room.
+COMPACT_LAYOUT_WIDTH = 940
+
 # Earliest due date offered by the date pickers.
 MIN_DUE_YEAR = 2000
 

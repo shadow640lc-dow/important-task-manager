@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Compact layout: below a 940px window width the sidebar hides and a
+  filter dropdown appears next to the search box, giving the task list
+  the full width.
+
 ## [1.2.4] - 2026-11-29
 
 ### Changed

@@ -44,6 +44,7 @@ from config import (
     APP_NAME,
     APP_VERSION,
     BLACK,
+    COMPACT_LAYOUT_WIDTH,
     CYAN,
     DEFAULT_WINDOW_HEIGHT,
     DEFAULT_WINDOW_WIDTH,
@@ -364,6 +365,7 @@ class ImportantTaskManager(QMainWindow):
         self.overdue_ids = set()
         self.marked_dates = set()
         self.last_bill_payment = None
+        self.compact_mode = None
         self.current_day = datetime.now().strftime("%Y-%m-%d")
 
         self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
@@ -732,11 +734,11 @@ class ImportantTaskManager(QMainWindow):
         body = QHBoxLayout()
 
         # SIDEBAR
-        sidebar = QFrame()
-        sidebar.setObjectName("panel")
-        sidebar.setFixedWidth(235)
+        self.sidebar = QFrame()
+        self.sidebar.setObjectName("panel")
+        self.sidebar.setFixedWidth(235)
 
-        side = QVBoxLayout(sidebar)
+        side = QVBoxLayout(self.sidebar)
 
         side_title = QLabel("TASK FILTERS")
         side_title.setStyleSheet(f"font-weight: bold; color: {CYAN};")
@@ -755,7 +757,7 @@ class ImportantTaskManager(QMainWindow):
         self.stats.setStyleSheet(f"color: {GREEN_DIM}; padding: 8px;")
         side.addWidget(self.stats)
 
-        body.addWidget(sidebar)
+        body.addWidget(self.sidebar)
 
         # TASK LIST
         task_panel = QFrame()
@@ -779,8 +781,17 @@ class ImportantTaskManager(QMainWindow):
         self.sort_combo.addItems(SORT_ORDERS)
         self.sort_combo.setToolTip("Sort the current view")
 
+        # Mirrors the sidebar filters and only appears in compact mode.
+        self.compact_filter_combo = QComboBox()
+        self.compact_filter_combo.addItems(FILTER_LABELS)
+        self.compact_filter_combo.setToolTip(
+            "Filter (the sidebar is hidden in compact mode)"
+        )
+        self.compact_filter_combo.hide()
+
         search_row.addWidget(search_label)
         search_row.addWidget(self.search_input, 1)
+        search_row.addWidget(self.compact_filter_combo)
         search_row.addWidget(self.sort_combo)
 
         task_layout.addLayout(search_row)
@@ -910,6 +921,9 @@ class ImportantTaskManager(QMainWindow):
         # run against a half-built UI.
         self.task_input.returnPressed.connect(self.add_task)
         self.filter_list.currentRowChanged.connect(self.apply_filter)
+        self.compact_filter_combo.currentIndexChanged.connect(
+            self.filter_list.setCurrentRow
+        )
         self.search_input.textChanged.connect(self.apply_filter)
         self.sort_combo.currentTextChanged.connect(self.apply_filter)
         self.task_list.currentRowChanged.connect(self.on_selection_changed)
@@ -1071,6 +1085,29 @@ class ImportantTaskManager(QMainWindow):
         self.reminder_toggle.blockSignals(False)
 
         self.set_reminders_enabled(reminders_on)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.update_layout_mode()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.update_layout_mode()
+
+    def update_layout_mode(self):
+        """Hide the sidebar and show the filter dropdown when narrow."""
+
+        if not hasattr(self, "sidebar"):
+            return
+
+        compact = self.width() < COMPACT_LAYOUT_WIDTH
+
+        if compact == self.compact_mode:
+            return
+
+        self.compact_mode = compact
+        self.sidebar.setVisible(not compact)
+        self.compact_filter_combo.setVisible(compact)
 
     def closeEvent(self, event):
         self.settings.setValue("geometry", self.saveGeometry())
@@ -1404,6 +1441,11 @@ class ImportantTaskManager(QMainWindow):
         row = min(row, len(filters) - 1)
 
         label, predicate = filters[row]
+
+        if self.compact_filter_combo.currentIndex() != row:
+            self.compact_filter_combo.blockSignals(True)
+            self.compact_filter_combo.setCurrentIndex(row)
+            self.compact_filter_combo.blockSignals(False)
 
         tasks = [task for task in self.all_tasks if predicate(task)]
 

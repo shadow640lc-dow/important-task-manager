@@ -18,6 +18,9 @@ import sys
 
 import pytest
 from PySide6.QtCore import QDate, QRect, QSettings, Qt
+
+# A resize only reaches a visible window; the compact-layout test drives
+# update_layout_mode() directly for determinism.
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -1274,3 +1277,32 @@ def test_task_list_never_scrolls_sideways(window):
     assert window.task_list.horizontalScrollBarPolicy() == (
         Qt.ScrollBarPolicy.ScrollBarAlwaysOff
     )
+
+
+def test_sidebar_hides_when_the_window_is_narrow(window):
+    # resize events only reach a visible window, so drive the mode
+    # directly the same way a real resize would.
+    window.resize(1000, 700)
+    window.update_layout_mode()
+    assert not window.sidebar.isHidden()
+    assert window.compact_filter_combo.isHidden()
+
+    window.resize(880, 700)
+    window.update_layout_mode()
+    assert window.sidebar.isHidden()
+    assert not window.compact_filter_combo.isHidden()
+
+    window.resize(1000, 700)
+    window.update_layout_mode()
+    assert not window.sidebar.isHidden()
+    assert window.compact_filter_combo.isHidden()
+
+
+def test_compact_filter_combo_stays_in_sync(window):
+    row = FILTER_LABELS.index("DUE TODAY")
+
+    window.compact_filter_combo.setCurrentIndex(row)
+    assert window.filter_list.currentRow() == row
+
+    window.filter_list.setCurrentRow(1)
+    assert window.compact_filter_combo.currentIndex() == 1
