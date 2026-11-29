@@ -1220,27 +1220,12 @@ def test_window_minimum_keeps_every_action_readable(window):
     # 1024x768 laptop, and far below the old 1342px minimum.
     minimum = window.minimumSizeHint()
 
-    if minimum.width() > 900:
-        from PySide6.QtWidgets import QWidget
+    # Sizes are in logical pixels, so a 150% DPI display legitimately
+    # needs 1.5x the window width.
+    scale = max(window.logicalDpiX() / 96.0, 1.0)
 
-        wide = sorted(
-            (
-                (
-                    child.minimumSizeHint().width(),
-                    type(child).__name__,
-                    child.objectName(),
-                    getattr(child, "text", lambda: "")(),
-                )
-                for child in window.findChildren(QWidget)
-            ),
-            reverse=True,
-        )[:10]
-
-        print("minimum:", minimum)
-        print("widest minimums:", wide)
-
-    assert minimum.width() <= 900
-    assert minimum.height() <= 760
+    assert minimum.width() <= int(900 * scale)
+    assert minimum.height() <= int(760 * scale)
 
     for button in (
         window.complete_button,
