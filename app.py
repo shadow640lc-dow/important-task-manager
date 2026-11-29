@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSizePolicy,
+    QStyledItemDelegate,
     QTabWidget,
     QTimeEdit,
     QVBoxLayout,
@@ -114,6 +115,9 @@ TITLE_WIDTH = 32
 
 AGENDA_TITLE_WIDTH = 34
 
+# Item role holding the task dict, so the delegate can re-format it.
+TASK_DATA_ROLE = Qt.ItemDataRole.UserRole.value + 1
+
 TASK_LIST_HEADER = (
     f"{'ST':<2}  {'TASK':<{TITLE_WIDTH}}  "
     f"[{'PRIORITY':<8}]  {'DUE':<16} MARKS"
@@ -147,14 +151,14 @@ def build_filters(overdue_ids, today):
     return [(label, predicates[label]) for label in FILTER_LABELS]
 
 
-def format_task_row(task, overdue_ids=frozenset()):
+def format_task_row(task, overdue_ids=frozenset(), title_width=TITLE_WIDTH):
     """Render one task as a fixed-width row for the list widget."""
 
     status = "\u2713" if task["completed"] else "\u25a1"
 
     title = task["title"]
-    if len(title) > TITLE_WIDTH:
-        title = title[: TITLE_WIDTH - 1] + "\u2026"
+    if len(title) > title_width:
+        title = title[: max(title_width - 1, 0)] + "\u2026"
 
     if task["due_date"]:
         due = task["due_date"]
@@ -179,9 +183,48 @@ def format_task_row(task, overdue_ids=frozenset()):
     suffix = f" {' '.join(marks)}" if marks else ""
 
     return (
-        f"{status:<2}  {title:<{TITLE_WIDTH}}  "
+        f"{status:<2}  {title:<{title_width}}  "
         f"[{task['priority']:<8}]  {due:<16}{suffix}"
     )
+
+
+def fit_task_row(task, overdue_ids, max_width, metrics):
+    """Shorten the title until the row fits ``max_width`` pixels.
+
+    Priority, due date and marks keep their space; only the title shrinks
+    (with an ellipsis), so no column disappears in a narrow window.
+    """
+
+    for width in range(TITLE_WIDTH, 7, -1):
+        row = format_task_row(task, overdue_ids, width)
+
+        if metrics.horizontalAdvance(row) <= max_width:
+            return row
+
+    return format_task_row(task, overdue_ids, 8)
+
+
+class TaskRowDelegate(QStyledItemDelegate):
+    """Paint task rows at the width the view actually has."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.overdue_ids = frozenset()
+
+    def initStyleOption(self, option, index):
+        super().initStyleOption(option, index)
+
+        task = index.data(TASK_DATA_ROLE)
+
+        if not isinstance(task, dict) or option.rect.width() <= 0:
+            return
+
+        option.text = fit_task_row(
+            task,
+            self.overdue_ids,
+            option.rect.width() - 24,
+            option.fontMetrics,
+        )
 
 
 def month_bill_summary(tasks, year, month):
@@ -757,6 +800,14 @@ class ImportantTaskManager(QMainWindow):
 
         self.task_list = QListWidget()
         self.task_list.setUniformItemSizes(True)
+        self.task_list.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self.task_list.setTextElideMode(Qt.TextElideMode.ElideRight)
+
+        self.task_row_delegate = TaskRowDelegate(self.task_list)
+        self.task_list.setItemDelegate(self.task_row_delegate)
+
         task_layout.addWidget(self.task_list, 1)
 
         self.detail_label = QLabel()
@@ -1367,11 +1418,13 @@ class ImportantTaskManager(QMainWindow):
 
         tasks = sort_tasks(tasks, self.sort_combo.currentText())
 
+        self.task_row_delegate.overdue_ids = self.overdue_ids
         self.task_list.clear()
 
         for task in tasks:
             item = QListWidgetItem(format_task_row(task, self.overdue_ids))
             item.setData(Qt.ItemDataRole.UserRole, task["id"])
+            item.setData(TASK_DATA_ROLE, task)
             item.setToolTip(self.describe_task(task))
 
             if task["completed"]:

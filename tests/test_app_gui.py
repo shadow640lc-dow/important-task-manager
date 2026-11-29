@@ -17,7 +17,7 @@ import json
 import sys
 
 import pytest
-from PySide6.QtCore import QDate, QSettings, Qt
+from PySide6.QtCore import QDate, QRect, QSettings, Qt
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -1240,3 +1240,37 @@ def test_window_minimum_keeps_every_action_readable(window):
     ):
         # Each label fits inside the width the minimum gives it.
         assert button.minimumSizeHint().width() <= minimum.width()
+
+
+def test_long_rows_elide_the_title_and_keep_the_marks(window):
+    from PySide6.QtWidgets import QStyleOptionViewItem
+
+    from app import TITLE_WIDTH, format_task_row
+
+    create_task(
+        "Y" * 70,
+        due_date=today_text(),
+        is_bill=True,
+        amount=42,
+    )
+    window.load_tasks()
+
+    index = window.task_list.model().index(0, 0)
+    option = QStyleOptionViewItem()
+    option.rect = QRect(0, 0, 420, 40)
+
+    window.task_list.itemDelegate().initStyleOption(option, index)
+
+    assert "BILL $42.00" in option.text
+    assert "\u2026" in option.text
+    assert f"[{'Normal':<8}]" in option.text
+    assert option.text != format_task_row(list_tasks()[0])
+    assert len(option.text) < len(
+        format_task_row(list_tasks()[0], title_width=TITLE_WIDTH)
+    )
+
+
+def test_task_list_never_scrolls_sideways(window):
+    assert window.task_list.horizontalScrollBarPolicy() == (
+        Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+    )

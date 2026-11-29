@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Long task titles are shortened with an ellipsis so the task list never
+  needs a horizontal scrollbar; priority, due date and bill/recurring
+  marks always keep their space.
+
 ### Fixed
 
 - The window can be made much smaller without text clipping: the action
