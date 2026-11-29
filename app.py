@@ -70,6 +70,7 @@ from tasks import (
     delete_completed_tasks,
     delete_task,
     get_overdue_tasks,
+    get_task,
     list_tasks,
     reopen_task,
     update_task,
@@ -318,6 +319,7 @@ class ImportantTaskManager(QMainWindow):
         self.all_tasks = []
         self.overdue_ids = set()
         self.marked_dates = set()
+        self.last_bill_payment = None
         self.current_day = datetime.now().strftime("%Y-%m-%d")
 
         self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
@@ -917,6 +919,21 @@ class ImportantTaskManager(QMainWindow):
             self.mark_selected_bill_paid
         )
 
+        self.undo_paid_button = QPushButton("\u21ba UNDO PAID")
+        self.undo_paid_button.setEnabled(False)
+        self.undo_paid_button.setToolTip(
+            "Reopen the last bill marked paid and remove next month's "
+            "copy"
+        )
+        self.undo_paid_button.clicked.connect(
+            self.undo_last_bill_payment
+        )
+
+        paid_row = QHBoxLayout()
+        paid_row.setSpacing(8)
+        paid_row.addWidget(self.mark_paid_button, 1)
+        paid_row.addWidget(self.undo_paid_button)
+
         legend = QLabel(
             "RED = bills due   GREEN = tasks due   "
             "Double-click a task to open it"
@@ -936,7 +953,7 @@ class ImportantTaskManager(QMainWindow):
 
         agenda_side.addWidget(self.day_label)
         agenda_side.addWidget(self.day_agenda, 1)
-        agenda_side.addWidget(self.mark_paid_button)
+        agenda_side.addLayout(paid_row)
         agenda_side.addWidget(self.month_summary)
         agenda_side.addWidget(legend)
 
@@ -1197,16 +1214,62 @@ class ImportantTaskManager(QMainWindow):
         self.load_tasks()
 
         message = f"Bill paid: {task['title']}"
+        next_task_id = None
+        next_due_date = None
 
         if isinstance(result, dict) and "next_task" in result:
             next_task = result["next_task"]
+            next_task_id = next_task["id"]
+            next_due_date = next_task["due_date"]
+
             due = (
                 f"{next_task['due_date']} "
                 f"{next_task['due_time'] or ''}"
             ).strip()
             message += f" - next due {due}"
 
+        self.last_bill_payment = {
+            "task_id": task["id"],
+            "title": task["title"],
+            "next_task_id": next_task_id,
+            "next_due_date": next_due_date,
+        }
+        self.undo_paid_button.setEnabled(True)
+
         self.statusBar().showMessage(message, 6000)
+
+    def undo_last_bill_payment(self):
+        """Reopen the last paid bill and drop next month's copy."""
+
+        payment = self.last_bill_payment
+
+        if not payment:
+            return
+
+        reopen_task(payment["task_id"])
+
+        next_task_id = payment.get("next_task_id")
+
+        if next_task_id is not None:
+            next_task = get_task(next_task_id)
+
+            # Only remove the copy this action created, and only while
+            # it is still unpaid and unchanged.
+            if (
+                next_task is not None
+                and not next_task["completed"]
+                and next_task["due_date"] == payment["next_due_date"]
+            ):
+                delete_task(next_task_id)
+
+        self.last_bill_payment = None
+        self.undo_paid_button.setEnabled(False)
+
+        self.load_tasks()
+
+        self.statusBar().showMessage(
+            f"Undid payment: {payment['title']}", 6000
+        )
 
     def show_today(self):
         self.calendar.setSelectedDate(QDate.currentDate())

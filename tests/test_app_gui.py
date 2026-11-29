@@ -1158,3 +1158,55 @@ def test_marking_a_monthly_bill_paid_creates_next_month(window):
     assert unpaid[0]["amount"] == 1000.0
     assert unpaid[0]["recurrence"] == "monthly"
     assert unpaid[0]["due_date"] > today_text()
+
+
+def test_undo_reopens_a_paid_bill(window):
+    task_id = create_task(
+        "Rent",
+        due_date=today_text(),
+        is_bill=True,
+        amount=1200,
+    )
+    window.load_tasks()
+    select_first_agenda_item(window)
+
+    assert not window.undo_paid_button.isEnabled()
+
+    window.mark_paid_button.click()
+
+    assert window.undo_paid_button.isEnabled()
+
+    window.undo_paid_button.click()
+
+    assert get_task(task_id)["completed"] == 0
+    assert not window.undo_paid_button.isEnabled()
+
+
+def test_undo_removes_the_next_month_copy(window):
+    create_task(
+        "Rent",
+        due_date=today_text(),
+        is_bill=True,
+        amount=1000,
+        recurring=True,
+        recurrence="monthly",
+    )
+    window.load_tasks()
+    select_first_agenda_item(window)
+
+    window.mark_paid_button.click()
+    assert len(list_tasks()) == 2
+
+    window.undo_paid_button.click()
+
+    tasks = list_tasks()
+
+    assert len(tasks) == 1
+    assert tasks[0]["completed"] == 0
+    assert tasks[0]["due_date"] == today_text()
+
+
+def test_undo_without_a_payment_does_nothing(window):
+    window.undo_paid_button.click()
+
+    assert list_tasks() == []

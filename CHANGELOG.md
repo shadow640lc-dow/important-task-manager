@@ -6,6 +6,8 @@
 
 - Mark a bill paid with one click from the calendar agenda; a monthly
   bill creates next month's occurrence immediately.
+- UNDO PAID reverses that: it reopens the bill and removes the next
+  month's copy if the payment had created one.
 
 ## [1.2.0] - 2026-11-29
 

@@ -20,7 +20,8 @@ your own machine. No account, no cloud, no network calls.
   unpaid monthly bill moves to the next month once its date passes, so
   the reminders keep coming, and paying one rolls it forward as well
 - Mark a bill paid with one click from the calendar agenda (monthly bills
-  immediately create next month's)
+  immediately create next month's) and undo that with UNDO PAID, which
+  also removes the copy the payment created
 - Search across titles and notes, sort by priority, due date, title or age
 - Recurring tasks (daily, weekly, monthly) roll forward automatically when
   completed, including correct month-end handling (Jan 31 -> Feb 28)
