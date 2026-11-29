@@ -903,6 +903,19 @@ class ImportantTaskManager(QMainWindow):
         self.day_agenda.itemDoubleClicked.connect(
             self.open_calendar_task
         )
+        self.day_agenda.currentRowChanged.connect(
+            self.update_mark_paid_state
+        )
+
+        self.mark_paid_button = QPushButton("\u2713 MARK BILL PAID")
+        self.mark_paid_button.setEnabled(False)
+        self.mark_paid_button.setToolTip(
+            "Mark the selected bill paid; a monthly bill creates "
+            "next month's"
+        )
+        self.mark_paid_button.clicked.connect(
+            self.mark_selected_bill_paid
+        )
 
         legend = QLabel(
             "RED = bills due   GREEN = tasks due   "
@@ -923,6 +936,7 @@ class ImportantTaskManager(QMainWindow):
 
         agenda_side.addWidget(self.day_label)
         agenda_side.addWidget(self.day_agenda, 1)
+        agenda_side.addWidget(self.mark_paid_button)
         agenda_side.addWidget(self.month_summary)
         agenda_side.addWidget(legend)
 
@@ -1133,6 +1147,66 @@ class ImportantTaskManager(QMainWindow):
             empty = QListWidgetItem("   - nothing due this day -")
             empty.setFlags(Qt.ItemFlag.NoItemFlags)
             self.day_agenda.addItem(empty)
+
+        self.update_mark_paid_state()
+
+    def selected_agenda_task(self):
+        item = self.day_agenda.currentItem()
+
+        if item is None:
+            return None
+
+        task_id = item.data(Qt.ItemDataRole.UserRole)
+
+        if task_id is None:
+            return None
+
+        for task in self.all_tasks:
+            if task["id"] == task_id:
+                return task
+
+        return None
+
+    def update_mark_paid_state(self, *_):
+        if not hasattr(self, "mark_paid_button"):
+            return
+
+        task = self.selected_agenda_task()
+
+        self.mark_paid_button.setEnabled(
+            task is not None
+            and bool(task.get("is_bill"))
+            and not task["completed"]
+        )
+
+    def mark_selected_bill_paid(self):
+        """Mark the bill selected in the agenda as paid."""
+
+        task = self.selected_agenda_task()
+
+        if task is None or not task.get("is_bill") or task["completed"]:
+            self.update_mark_paid_state()
+            return
+
+        try:
+            result = complete_recurring_task(task["id"])
+        except Exception as exc:
+            QMessageBox.critical(self, "Bill Error", str(exc))
+            return
+
+        self.load_tasks()
+
+        message = f"Bill paid: {task['title']}"
+
+        if isinstance(result, dict) and "next_task" in result:
+            next_task = result["next_task"]
+            due = (
+                f"{next_task['due_date']} "
+                f"{next_task['due_time'] or ''}"
+            ).strip()
+            message += f" - next due {due}"
+
+        self.statusBar().showMessage(message, 6000)
 
     def show_today(self):
         self.calendar.setSelectedDate(QDate.currentDate())

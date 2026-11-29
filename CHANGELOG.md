@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Mark a bill paid with one click from the calendar agenda; a monthly
+  bill creates next month's occurrence immediately.
+
 ## [1.2.0] - 2026-11-29
 
 ### Added

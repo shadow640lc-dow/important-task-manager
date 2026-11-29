@@ -1102,3 +1102,59 @@ def test_overdue_monthly_bill_advances_when_tasks_load(window):
     assert task["is_bill"] == 1
     assert task["amount"] == 1200.0
     assert task["recurrence"] == "monthly"
+
+
+def select_first_agenda_item(window):
+    window.calendar.setSelectedDate(QDate.currentDate())
+    window.refresh_day_agenda()
+    window.day_agenda.setCurrentRow(0)
+
+
+def test_mark_bill_paid_from_the_calendar(window):
+    task_id = create_task(
+        "Rent",
+        due_date=today_text(),
+        is_bill=True,
+        amount=1200,
+    )
+    window.load_tasks()
+    select_first_agenda_item(window)
+
+    assert window.mark_paid_button.isEnabled()
+
+    window.mark_paid_button.click()
+
+    assert get_task(task_id)["completed"] == 1
+    # The paid bill now shows as done, so there is nothing to pay.
+    assert not window.mark_paid_button.isEnabled()
+
+
+def test_mark_paid_is_disabled_for_plain_tasks(window):
+    create_task("Chore", due_date=today_text())
+    window.load_tasks()
+    select_first_agenda_item(window)
+
+    assert not window.mark_paid_button.isEnabled()
+
+
+def test_marking_a_monthly_bill_paid_creates_next_month(window):
+    create_task(
+        "Rent",
+        due_date=today_text(),
+        is_bill=True,
+        amount=1000,
+        recurring=True,
+        recurrence="monthly",
+    )
+    window.load_tasks()
+    select_first_agenda_item(window)
+
+    window.mark_paid_button.click()
+
+    tasks = list_tasks()
+    unpaid = [task for task in tasks if not task["completed"]]
+
+    assert len(unpaid) == 1
+    assert unpaid[0]["amount"] == 1000.0
+    assert unpaid[0]["recurrence"] == "monthly"
+    assert unpaid[0]["due_date"] > today_text()
