@@ -1,0 +1,13 @@
+Package: important-task-manager
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: @ARCH@
+Maintainer: Osman Bolanos <shadow640lc@gmail.com>
+Depends: libegl1, libgl1, libxkbcommon0, libdbus-1-3, libfontconfig1, libxcb-cursor0
+Recommends: libnotify-bin
+Description: Local-first desktop task manager with bills and calendar
+ Important Task Manager stores tasks, priorities, due dates, recurring
+ tasks and bills in a local SQLite database. It offers a calendar view,
+ desktop reminders and JSON/CSV export, with no account or network
+ access.

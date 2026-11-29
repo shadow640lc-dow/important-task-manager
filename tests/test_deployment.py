@@ -261,3 +261,30 @@ def test_release_workflow_publishes_the_installer():
     assert "windows-installer.iss" in workflow
     assert "important-task-manager-windows-installer" in workflow
     assert "*-setup-*.exe" in workflow
+
+
+def test_debian_control_template_is_complete():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    control = (
+        root / "packaging" / "linux-deb-control"
+    ).read_text(encoding="utf-8")
+
+    assert "Package: important-task-manager" in control
+    assert "Version: @VERSION@" in control
+    assert "Architecture: @ARCH@" in control
+    assert "Depends: libegl1" in control
+    assert "Description:" in control
+
+
+def test_release_workflow_builds_the_debian_package():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    workflow = (
+        root / ".github" / "workflows" / "release.yml"
+    ).read_text(encoding="utf-8")
+
+    assert "build-deb.sh" in workflow
+    assert "dist/*.deb" in workflow

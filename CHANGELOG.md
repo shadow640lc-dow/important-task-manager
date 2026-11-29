@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.3] - 2026-11-29
+
+### Added
+
+- Linux `.deb` package published with each release: installs the binary
+  under `/usr/lib/important-task-manager`, symlinks it into `/usr/bin`, and
+  adds the desktop entry, icon and documentation. Depends on the Qt runtime
+  libraries and recommends `libnotify-bin` for reminders.
+
 ## [1.2.2] - 2026-11-29
 
 ### Added

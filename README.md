@@ -91,6 +91,15 @@ Prebuilt binaries for Linux, macOS and Windows are attached to each
 [release](https://github.com/shadow640lc-dow/important-task-manager/releases).
 Pushing a `v*` tag builds and publishes them through GitHub Actions.
 
+### Linux
+
+- `important-task-manager_<version>_amd64.deb` installs the app under
+  `/usr/lib/important-task-manager` with a `/usr/bin` symlink, a desktop
+  entry and an icon (installing with `sudo apt install ./<file>.deb` pulls
+  in the Qt runtime libraries).
+- `important-task-manager-linux.zip` is the portable option: unzip and run
+  the binary.
+
 ### Windows
 
 Two options:

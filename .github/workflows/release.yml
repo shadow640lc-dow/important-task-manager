@@ -46,6 +46,17 @@ jobs:
       - name: Smoke test the binary (Windows)
         if: runner.os == 'Windows'
         run: ./dist/important-task-manager.exe --version
+
+      - name: Build the Debian package
+        if: runner.os == 'Linux'
+        run: packaging/build-deb.sh "${GITHUB_REF_NAME#v}"
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: important-task-manager-linux-deb
+          path: dist/*.deb
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
@@ -95,8 +106,10 @@ jobs:
         # upload-artifact does not preserve file modes, so the Unix
         # binaries arrive as 0644 and would not run after unzipping.
         run: find dist -type f -name 'important-task-manager' -exec chmod +x {} +
-      - name: Collect the Windows installer
-        run: find dist -type f -name '*-setup-*.exe' -exec mv -t dist {} +
+      - name: Collect extra packages
+        run: |
+          find dist -type f \( -name '*-setup-*.exe' -o -name '*.deb' \) \
+            -exec mv -t dist {} +
       - name: Zip each platform build
         run: |
           cd dist
@@ -108,10 +121,11 @@ jobs:
             fi
             (cd "$dir" && zip -r "../${dir%/}.zip" .)
           done
-          ls -lh ./*.zip ./*.exe
+          ls -lh ./*.zip ./*.exe ./*.deb 2>/dev/null || true
       - uses: softprops/action-gh-release@v2
         with:
           files: |
             dist/*.zip
             dist/*-setup-*.exe
+            dist/*.deb
           generate_release_notes: true
