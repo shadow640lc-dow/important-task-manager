@@ -1220,6 +1220,25 @@ def test_window_minimum_keeps_every_action_readable(window):
     # 1024x768 laptop, and far below the old 1342px minimum.
     minimum = window.minimumSizeHint()
 
+    if minimum.width() > 900:
+        from PySide6.QtWidgets import QWidget
+
+        wide = sorted(
+            (
+                (
+                    child.minimumSizeHint().width(),
+                    type(child).__name__,
+                    child.objectName(),
+                    getattr(child, "text", lambda: "")(),
+                )
+                for child in window.findChildren(QWidget)
+            ),
+            reverse=True,
+        )[:10]
+
+        print("minimum:", minimum)
+        print("widest minimums:", wide)
+
     assert minimum.width() <= 900
     assert minimum.height() <= 760
 
