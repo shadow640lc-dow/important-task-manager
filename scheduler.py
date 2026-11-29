@@ -86,6 +86,44 @@ def calculate_next_occurrence(
     )
 
 
+def next_monthly_occurrence(due_date, today=None):
+    """Return the first monthly due date on or after ``today``.
+
+    The day of the month is preserved across missed cycles, so a bill
+    due on the 31st stays on the 31st whenever the month has one.
+    """
+
+    if today is None:
+        today = date.today()
+
+    try:
+        anchor = datetime.strptime(due_date, "%Y-%m-%d").date()
+    except ValueError as exc:
+        raise ValueError(
+            "due_date must use YYYY-MM-DD format."
+        ) from exc
+
+    year, month = anchor.year, anchor.month
+    due = anchor
+
+    while due < today:
+        month += 1
+
+        if month > 12:
+            month = 1
+            year += 1
+
+        last_day = calendar.monthrange(year, month)[1]
+
+        due = date(
+            year,
+            month,
+            min(anchor.day, last_day),
+        )
+
+    return due.isoformat()
+
+
 def is_recurring_task(task):
     """
     Determine whether a database task is configured
@@ -187,7 +225,15 @@ def check_due_tasks():
     """
 
     from notifications import send_task_reminder
-    from tasks import list_tasks, mark_task_notified
+    from tasks import (
+        advance_overdue_monthly_bills,
+        list_tasks,
+        mark_task_notified,
+    )
+
+    # Roll monthly bills into their current cycle first, so a missed
+    # month still reminds for the next one.
+    advance_overdue_monthly_bills()
 
     notified_count = 0
 

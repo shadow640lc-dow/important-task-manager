@@ -1064,7 +1064,7 @@ def test_monthly_bill_turns_on_the_due_date(window):
 
 
 def test_add_monthly_bill_from_the_panel(window):
-    window.date_edit.setDate(QDate(2026, 1, 31))
+    window.date_edit.setDate(QDate(2099, 1, 31))
     window.bill_check.setChecked(True)
     window.bill_amount.setValue(50)
     window.bill_repeat_check.setChecked(True)
@@ -1075,8 +1075,30 @@ def test_add_monthly_bill_from_the_panel(window):
 
     assert task["is_bill"] == 1
     assert task["amount"] == 50.0
-    assert task["due_date"] == "2026-01-31"
+    assert task["due_date"] == "2099-01-31"
     assert task["recurring"] == 1
     assert task["recurrence"] == "monthly"
 
     assert not window.bill_repeat_check.isChecked()
+
+
+def test_overdue_monthly_bill_advances_when_tasks_load(window):
+    from datetime import date
+
+    task_id = create_task(
+        "Rent",
+        due_date="2020-01-31",
+        is_bill=True,
+        amount=1200,
+        recurring=True,
+        recurrence="monthly",
+    )
+
+    window.load_tasks()
+
+    task = get_task(task_id)
+
+    assert task["due_date"] >= date.today().isoformat()
+    assert task["is_bill"] == 1
+    assert task["amount"] == 1200.0
+    assert task["recurrence"] == "monthly"

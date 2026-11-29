@@ -773,3 +773,89 @@ def test_monthly_bill_rolls_to_the_next_month():
     assert next_task["recurrence"] == "monthly"
     assert next_task["is_bill"] == 1
     assert next_task["amount"] == 1200.0
+
+
+def test_next_monthly_occurrence_keeps_the_anchor_day():
+    from scheduler import next_monthly_occurrence
+
+    assert next_monthly_occurrence(
+        "2026-01-31", date(2026, 1, 31)
+    ) == "2026-01-31"
+    assert next_monthly_occurrence(
+        "2026-01-31", date(2026, 2, 1)
+    ) == "2026-02-28"
+    assert next_monthly_occurrence(
+        "2026-01-31", date(2026, 3, 1)
+    ) == "2026-03-31"
+    assert next_monthly_occurrence(
+        "2026-05-15", date(2026, 5, 1)
+    ) == "2026-05-15"
+
+
+def test_advance_overdue_monthly_bills_only_moves_those_bills():
+    from tasks import advance_overdue_monthly_bills, mark_task_notified
+
+    monthly = create_task(
+        "Rent",
+        due_date="2026-01-15",
+        is_bill=True,
+        amount=1000,
+        recurring=True,
+        recurrence="monthly",
+    )
+    one_time = create_task(
+        "Water",
+        due_date="2026-01-15",
+        is_bill=True,
+        amount=40,
+    )
+    chore = create_task(
+        "Chore",
+        due_date="2026-01-15",
+        recurring=True,
+        recurrence="monthly",
+    )
+    paid = create_task(
+        "Paid bill",
+        due_date="2026-01-15",
+        is_bill=True,
+        amount=10,
+        recurring=True,
+        recurrence="monthly",
+    )
+    complete_task(paid)
+
+    mark_task_notified(monthly, "2026-01-10T09:00:00")
+
+    moved = advance_overdue_monthly_bills(date(2026, 3, 1))
+
+    assert moved == 1
+
+    rent = get_task(monthly)
+
+    assert rent["due_date"] == "2026-03-15"
+    assert rent["amount"] == 1000.0
+    assert rent["last_notified_at"] is None
+
+    assert get_task(one_time)["due_date"] == "2026-01-15"
+    assert get_task(chore)["due_date"] == "2026-01-15"
+    assert get_task(paid)["due_date"] == "2026-01-15"
+
+    # A second pass has nothing left to move.
+    assert advance_overdue_monthly_bills(date(2026, 3, 1)) == 0
+
+
+def test_advance_leaves_bills_due_today_alone():
+    from tasks import advance_overdue_monthly_bills
+
+    task_id = create_task(
+        "Rent",
+        due_date="2026-03-01",
+        is_bill=True,
+        amount=1000,
+        recurring=True,
+        recurrence="monthly",
+    )
+
+    assert advance_overdue_monthly_bills(date(2026, 3, 1)) == 0
+    assert get_task(task_id)["due_date"] == "2026-03-01"

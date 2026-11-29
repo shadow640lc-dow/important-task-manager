@@ -16,8 +16,9 @@ your own machine. No account, no cloud, no network calls.
   tasks change
 - Bills: flag a task as a bill with an amount, see unpaid bills and their
   total, and get a reminder once a day starting three days before the due
-  date. Tick MONTHLY to repeat a bill every month on its due day; paying
-  it automatically creates the next month's bill with the same amount
+  date. Tick MONTHLY to repeat a bill every month on its due day; an
+  unpaid monthly bill moves to the next month once its date passes, so
+  the reminders keep coming, and paying one rolls it forward as well
 - Search across titles and notes, sort by priority, due date, title or age
 - Recurring tasks (daily, weekly, monthly) roll forward automatically when
   completed, including correct month-end handling (Jan 31 -> Feb 28)

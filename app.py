@@ -64,6 +64,7 @@ from dialogs import (
 )
 from scheduler import check_due_tasks
 from tasks import (
+    advance_overdue_monthly_bills,
     complete_recurring_task,
     create_task,
     delete_completed_tasks,
@@ -1153,11 +1154,19 @@ class ImportantTaskManager(QMainWindow):
             self.select_task(task_id)
 
     def load_tasks(self):
+        moved = advance_overdue_monthly_bills()
+
         self.all_tasks = list_tasks(include_completed=True)
         self.apply_filter()
 
         if hasattr(self, "calendar"):
             self.refresh_calendar()
+
+        if moved:
+            self.statusBar().showMessage(
+                f"Advanced {moved} monthly bill(s) to the next date",
+                5000,
+            )
 
     def apply_filter(self, *_):
         previous_id = self.selected_id()

@@ -10,7 +10,9 @@
 - Bills: a task can be flagged as a bill with an amount, appears in a
   dedicated view and the sidebar total, and reminds once a day starting
   three days before its due date. Bills can repeat monthly on their due
-  day; completing one creates next month's bill with the same details.
+  day; completing one creates next month's bill with the same details,
+  and a monthly bill left unpaid advances to the next month on its own
+  when its date passes, resetting the reminder for the new cycle.
 
 ## [1.1.0] - 2026-11-21
 

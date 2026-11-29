@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from database import connection
 
@@ -270,6 +270,59 @@ def get_overdue_tasks():
         ).fetchall()
 
         return [dict(row) for row in rows]
+
+
+def advance_overdue_monthly_bills(today=None):
+    """Move unpaid monthly bills past their date to their next month.
+
+    The day of the month is kept and the reminder marker is cleared so
+    the new occurrence can notify. Returns how many bills moved.
+    """
+
+    from scheduler import next_monthly_occurrence
+
+    if today is None:
+        today = date.today()
+    elif isinstance(today, str):
+        today = datetime.strptime(today, "%Y-%m-%d").date()
+
+    moved = 0
+
+    with connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, due_date
+            FROM tasks
+            WHERE completed = 0
+              AND is_bill = 1
+              AND recurring = 1
+              AND recurrence = 'monthly'
+              AND due_date IS NOT NULL
+              AND due_date < ?
+            """,
+            (today.isoformat(),),
+        ).fetchall()
+
+        for row in rows:
+            try:
+                new_date = next_monthly_occurrence(
+                    row["due_date"], today
+                )
+            except ValueError:
+                continue
+
+            conn.execute(
+                """
+                UPDATE tasks
+                SET due_date = ?, last_notified_at = NULL
+                WHERE id = ?
+                """,
+                (new_date, row["id"]),
+            )
+
+            moved += 1
+
+    return moved
 
 
 def complete_recurring_task(task_id):
