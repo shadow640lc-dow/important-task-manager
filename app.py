@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QTabWidget,
     QTimeEdit,
     QVBoxLayout,
@@ -323,7 +324,18 @@ class ImportantTaskManager(QMainWindow):
         self.current_day = datetime.now().strftime("%Y-%m-%d")
 
         self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
-        self.resize(DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT)
+
+        # Open no larger than the screen, or the bottom buttons end up
+        # off-screen on small laptops.
+        width, height = DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT
+        screen = QApplication.primaryScreen()
+
+        if screen is not None:
+            area = screen.availableGeometry()
+            width = min(width, area.width() - 60)
+            height = min(height, area.height() - 90)
+
+        self.resize(width, height)
 
         self.setStyleSheet(f"""
             QMainWindow, QWidget {{
@@ -364,7 +376,7 @@ class ImportantTaskManager(QMainWindow):
                 background-color: #00140a;
                 border: 1px solid {GREEN};
                 border-radius: 4px;
-                padding: 10px 18px;
+                padding: 9px 14px;
                 color: {GREEN};
                 font-weight: bold;
             }}
@@ -408,12 +420,12 @@ class ImportantTaskManager(QMainWindow):
                 background-color: #010b05;
                 border: 1px solid {GREEN_DIM};
                 color: {GREEN};
-                font-size: 14px;
+                font-size: 13px;
                 outline: none;
             }}
 
             QListWidget::item {{
-                padding: 12px;
+                padding: 9px 10px;
                 border-bottom: 1px solid #07351c;
             }}
 
@@ -539,8 +551,8 @@ class ImportantTaskManager(QMainWindow):
     def build_ui(self):
         central = QWidget()
         root = QVBoxLayout(central)
-        root.setContentsMargins(18, 14, 18, 14)
-        root.setSpacing(12)
+        root.setContentsMargins(14, 10, 14, 10)
+        root.setSpacing(10)
 
         # HEADER
         header = QHBoxLayout()
@@ -567,18 +579,25 @@ class ImportantTaskManager(QMainWindow):
 
         header.addWidget(title)
         header.addStretch()
-        header.addWidget(self.reminder_toggle)
-        header.addWidget(self.clock)
 
         root.addLayout(header)
 
+        # Reminders and the clock share the subtitle row so the header
+        # never needs more width than the title itself.
         subtitle = QLabel(
             "> SYSTEM READY  //  PLAN > EXECUTE > COMPLETE"
         )
         subtitle.setStyleSheet(
             f"color: {GREEN_DIM}; font-size: 13px;"
         )
-        root.addWidget(subtitle)
+
+        status_row = QHBoxLayout()
+        status_row.addWidget(subtitle)
+        status_row.addStretch()
+        status_row.addWidget(self.reminder_toggle)
+        status_row.addWidget(self.clock)
+
+        root.addLayout(status_row)
 
         # ADD TASK PANEL
         add_panel = QFrame()
@@ -687,7 +706,7 @@ class ImportantTaskManager(QMainWindow):
         )
         self.filter_list.addItems(FILTER_LABELS)
         self.filter_list.setCurrentRow(0)
-        side.addWidget(self.filter_list)
+        side.addWidget(self.filter_list, 1)
 
         self.stats = QLabel()
         self.stats.setStyleSheet(f"color: {GREEN_DIM}; padding: 8px;")
@@ -727,6 +746,13 @@ class ImportantTaskManager(QMainWindow):
         table_header.setStyleSheet(
             f"color: {CYAN}; font-weight: bold; padding: 8px;"
         )
+        # The fixed-width header must not force the window to stay
+        # wider than a small screen; it clips instead.
+        table_header.setMinimumWidth(1)
+        table_header.setSizePolicy(
+            QSizePolicy.Policy.Ignored,
+            QSizePolicy.Policy.Preferred,
+        )
         task_layout.addWidget(table_header)
 
         self.task_list = QListWidget()
@@ -751,22 +777,20 @@ class ImportantTaskManager(QMainWindow):
         root.addLayout(body, 1)
 
         # BOTTOM BUTTONS
-        buttons = QHBoxLayout()
-
-        self.complete_button = QPushButton("✓ COMPLETE SELECTED")
+        self.complete_button = QPushButton("✓ COMPLETE")
         self.complete_button.clicked.connect(self.complete_selected_task)
         self.complete_button.setToolTip(
             "Recurring tasks automatically roll forward"
         )
 
-        self.edit_button = QPushButton("EDIT SELECTED")
+        self.edit_button = QPushButton("EDIT")
         self.edit_button.clicked.connect(self.edit_selected_task)
         self.edit_button.setToolTip("Double-click a task or press F2")
 
-        self.reopen_button = QPushButton("REOPEN SELECTED")
+        self.reopen_button = QPushButton("REOPEN")
         self.reopen_button.clicked.connect(self.reopen_selected_task)
 
-        self.delete_button = QPushButton("✕ DELETE SELECTED")
+        self.delete_button = QPushButton("✕ DELETE")
         self.delete_button.setStyleSheet(f"""
             QPushButton {{
                 background-color: #100303;
@@ -805,17 +829,28 @@ class ImportantTaskManager(QMainWindow):
         self.about_button.clicked.connect(self.show_about)
         self.about_button.setToolTip("Version and project link")
 
-        buttons.addWidget(self.complete_button)
-        buttons.addWidget(self.edit_button)
-        buttons.addWidget(self.reopen_button)
-        buttons.addWidget(self.delete_button)
-        buttons.addStretch()
-        buttons.addWidget(self.clear_button)
-        buttons.addWidget(self.export_button)
-        buttons.addWidget(self.refresh_button)
-        buttons.addWidget(self.about_button)
+        # Two rows: nine buttons in one row forced the whole window to
+        # stay wider than a small laptop screen.
+        primary_buttons = QHBoxLayout()
+        primary_buttons.addWidget(self.complete_button)
+        primary_buttons.addWidget(self.edit_button)
+        primary_buttons.addWidget(self.reopen_button)
+        primary_buttons.addWidget(self.delete_button)
+        primary_buttons.addStretch()
 
-        root.addLayout(buttons)
+        secondary_buttons = QHBoxLayout()
+        secondary_buttons.addWidget(self.clear_button)
+        secondary_buttons.addWidget(self.export_button)
+        secondary_buttons.addWidget(self.refresh_button)
+        secondary_buttons.addWidget(self.about_button)
+        secondary_buttons.addStretch()
+
+        button_rows = QVBoxLayout()
+        button_rows.setSpacing(8)
+        button_rows.addLayout(primary_buttons)
+        button_rows.addLayout(secondary_buttons)
+
+        root.addLayout(button_rows)
 
         self.setCentralWidget(central)
 
@@ -866,6 +901,8 @@ class ImportantTaskManager(QMainWindow):
 
         self.calendar = QCalendarWidget()
         self.calendar.setGridVisible(True)
+        # Allow a compact minimum; at normal sizes it still expands.
+        self.calendar.setMinimumSize(230, 215)
         self.calendar.setVerticalHeaderFormat(
             QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader
         )
@@ -898,7 +935,9 @@ class ImportantTaskManager(QMainWindow):
         )
 
         self.day_agenda = QListWidget()
-        self.day_agenda.setUniformItemSizes(True)
+        # Wrap long titles instead of clipping them in a narrow agenda.
+        self.day_agenda.setWordWrap(True)
+        self.day_agenda.setUniformItemSizes(False)
         self.day_agenda.setToolTip(
             "Double-click a task to open it in the task list"
         )
@@ -909,7 +948,7 @@ class ImportantTaskManager(QMainWindow):
             self.update_mark_paid_state
         )
 
-        self.mark_paid_button = QPushButton("\u2713 MARK BILL PAID")
+        self.mark_paid_button = QPushButton("\u2713 PAID")
         self.mark_paid_button.setEnabled(False)
         self.mark_paid_button.setToolTip(
             "Mark the selected bill paid; a monthly bill creates "
@@ -919,7 +958,7 @@ class ImportantTaskManager(QMainWindow):
             self.mark_selected_bill_paid
         )
 
-        self.undo_paid_button = QPushButton("\u21ba UNDO PAID")
+        self.undo_paid_button = QPushButton("\u21ba UNDO")
         self.undo_paid_button.setEnabled(False)
         self.undo_paid_button.setToolTip(
             "Reopen the last bill marked paid and remove next month's "
@@ -929,18 +968,15 @@ class ImportantTaskManager(QMainWindow):
             self.undo_last_bill_payment
         )
 
+        # Short labels keep both buttons on one row in a narrow window.
         paid_row = QHBoxLayout()
-        paid_row.setSpacing(8)
+        paid_row.setSpacing(6)
         paid_row.addWidget(self.mark_paid_button, 1)
         paid_row.addWidget(self.undo_paid_button)
 
-        legend = QLabel(
-            "RED = bills due   GREEN = tasks due   "
-            "Double-click a task to open it"
-        )
-        legend.setWordWrap(True)
-        legend.setStyleSheet(
-            f"color: {GREEN_DIM}; font-size: 11px; padding: 4px;"
+        self.calendar.setToolTip(
+            "Red = bills due, green = tasks due. "
+            "Double-click an agenda item to open it"
         )
 
         self.month_summary = QLabel()
@@ -955,7 +991,6 @@ class ImportantTaskManager(QMainWindow):
         agenda_side.addWidget(self.day_agenda, 1)
         agenda_side.addLayout(paid_row)
         agenda_side.addWidget(self.month_summary)
-        agenda_side.addWidget(legend)
 
         layout.addLayout(agenda_side, 2)
 
@@ -1375,15 +1410,12 @@ class ImportantTaskManager(QMainWindow):
             float(task["amount"] or 0) for task in unpaid_bills
         )
 
+        # Compact so the filter list keeps its room in a short window.
         return (
-            f"VIEW:\n{filter_label}\n\n"
-            f"TASKS:      {total}\n"
-            f"ACTIVE:     {active}\n"
-            f"COMPLETED:  {completed}\n"
-            f"OVERDUE:    {len(self.overdue_ids)}\n"
-            f"BILLS:      {len(unpaid_bills)}\n"
-            f"BILL TOTAL: ${bill_total:,.2f}\n\n"
-            f"DONE:       {percent}%"
+            f"VIEW: {filter_label}\n"
+            f"TASKS: {total}  ACTIVE: {active}\n"
+            f"DONE: {percent}%  OVERDUE: {len(self.overdue_ids)}\n"
+            f"BILLS: {len(unpaid_bills)}  ${bill_total:,.2f}"
         )
 
     @staticmethod

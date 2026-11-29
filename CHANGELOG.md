@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- The window can be made much smaller without text clipping: the action
+  buttons sit in two shorter-labelled rows, the header no longer forces a
+  wide window, the sidebar stats are compact, and the calendar keeps a
+  usable minimum size. The minimum is now about 823x670 instead of
+  1342x644, and the default window is clamped to the screen.
+
 ## [1.2.3] - 2026-11-29
 
 ### Added

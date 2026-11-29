@@ -659,9 +659,10 @@ def test_window_state_survives_a_restart(
     overdue_row = FILTER_LABELS.index("OVERDUE")
 
     first = ImportantTaskManager()
-    # Keep the size inside the 800x800 offscreen virtual screen so
-    # restoreGeometry does not clamp it.
-    first.resize(700, 500)
+    # Stay above the window's minimum size (780x560) and inside the
+    # 800x800 offscreen virtual screen so restoreGeometry does not
+    # clamp it.
+    first.resize(800, 600)
     first.filter_list.setCurrentRow(overdue_row)
     first.reminder_toggle.setChecked(False)
     first.close()
@@ -673,8 +674,8 @@ def test_window_state_survives_a_restart(
         assert second.filter_list.currentRow() == overdue_row
         assert second.reminder_toggle.isChecked() is False
         assert not second.reminder_timer.isActive()
-        assert second.width() == 700
-        assert second.height() == 500
+        assert second.width() == 800
+        assert second.height() == 600
 
         # The restored view actually applies (nothing is overdue).
         assert len(list_tasks()) == 1
@@ -974,7 +975,7 @@ def test_add_bill_from_the_panel(window):
     assert not window.bill_check.isChecked()
     assert not window.bill_amount.isEnabled()
 
-    assert "BILLS:      1" in window.stats.text()
+    assert "BILLS: 1" in window.stats.text()
 
 
 def test_edit_dialog_round_trips_bill_fields(window):
@@ -1210,3 +1211,26 @@ def test_undo_without_a_payment_does_nothing(window):
     window.undo_paid_button.click()
 
     assert list_tasks() == []
+
+
+def test_window_minimum_keeps_every_action_readable(window, qapp):
+    window.show()
+    window.resize(window.minimumSizeHint())
+    qapp.processEvents()
+
+    # Small enough for a 1024-wide laptop, but not so small that the
+    # layout has to squeeze text out of the buttons.
+    assert window.minimumSizeHint().width() <= 900
+    assert window.minimumSizeHint().height() <= 760
+
+    for button in (
+        window.complete_button,
+        window.edit_button,
+        window.reopen_button,
+        window.delete_button,
+        window.clear_button,
+        window.export_button,
+        window.refresh_button,
+        window.about_button,
+    ):
+        assert button.width() >= button.minimumSizeHint().width()
