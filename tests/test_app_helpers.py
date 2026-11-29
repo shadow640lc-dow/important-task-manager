@@ -12,6 +12,7 @@ from app import (
     export_json,
     format_agenda_row,
     format_task_row,
+    month_bill_summary,
     sort_tasks,
 )
 
@@ -288,3 +289,26 @@ def test_export_csv_round_trip(tmp_path):
     assert list(rows[0]) == EXPORT_FIELDS
     assert rows[0]["title"] == "First"
     assert rows[1]["due_date"] == ""
+
+
+def test_month_bill_summary_counts_only_the_shown_month():
+    tasks = [
+        make_task(id=1, is_bill=1, amount=100, due_date="2026-11-05"),
+        make_task(id=2, is_bill=1, amount=50.5, due_date="2026-11-30"),
+        make_task(id=3, is_bill=1, amount=999, due_date="2026-12-01"),
+        make_task(
+            id=4,
+            is_bill=1,
+            amount=20,
+            due_date="2026-11-07",
+            completed=1,
+        ),
+        make_task(id=5, due_date="2026-11-09"),
+        make_task(id=6, is_bill=1, due_date=None),
+    ]
+
+    count, total, paid = month_bill_summary(tasks, 2026, 11)
+
+    assert count == 2
+    assert total == 150.5
+    assert paid == 1

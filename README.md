@@ -10,8 +10,10 @@ your own machine. No account, no cloud, no network calls.
 - Add tasks with priority, optional due date and optional due time
 - Ten built-in views: all, active, completed, overdue, due today, high
   priority, critical, recurring, bills and undated
-- Calendar tab: each day is marked when tasks or bills are due, and the
-  day's agenda sits beside it; both refresh whenever tasks change
+- Calendar tab: each day is marked when tasks or bills are due, the
+  day's agenda sits beside it, and a summary shows how many bills are
+  still unpaid this month and their total; all of it refreshes whenever
+  tasks change
 - Bills: flag a task as a bill with an amount, see unpaid bills and their
   total, and get a reminder once a day starting three days before the due
   date

@@ -1,7 +1,7 @@
 import csv
 import json
 import sys
-from datetime import datetime
+from datetime import date, datetime
 
 from PySide6.QtCore import QDate, QSettings, Qt, QTime, QTimer
 from PySide6.QtGui import (
@@ -179,6 +179,31 @@ def format_task_row(task, overdue_ids=frozenset()):
         f"{status:<2}  {title:<{TITLE_WIDTH}}  "
         f"[{task['priority']:<8}]  {due:<16}{suffix}"
     )
+
+
+def month_bill_summary(tasks, year, month):
+    """Return ``(unpaid_count, unpaid_total, paid_count)`` for a month."""
+
+    prefix = f"{year:04d}-{month:02d}"
+
+    unpaid = []
+    paid = 0
+
+    for task in tasks:
+        if not task.get("is_bill"):
+            continue
+
+        if (task["due_date"] or "")[:7] != prefix:
+            continue
+
+        if task["completed"]:
+            paid += 1
+        else:
+            unpaid.append(task)
+
+    total = sum(float(task["amount"] or 0) for task in unpaid)
+
+    return len(unpaid), total, paid
 
 
 def format_agenda_row(task):
@@ -826,6 +851,9 @@ class ImportantTaskManager(QMainWindow):
         self.calendar.currentPageChanged.connect(
             self.apply_calendar_marks
         )
+        self.calendar.currentPageChanged.connect(
+            self.refresh_month_summary
+        )
 
         today_button = QPushButton("TODAY")
         today_button.clicked.connect(self.show_today)
@@ -861,8 +889,17 @@ class ImportantTaskManager(QMainWindow):
             f"color: {GREEN_DIM}; font-size: 11px; padding: 4px;"
         )
 
+        self.month_summary = QLabel()
+        self.month_summary.setWordWrap(True)
+        self.month_summary.setStyleSheet(
+            f"color: {CYAN}; background-color: #00140a; "
+            f"border: 1px solid {GREEN_DIM}; border-radius: 4px; "
+            f"padding: 8px; font-weight: bold;"
+        )
+
         agenda_side.addWidget(self.day_label)
         agenda_side.addWidget(self.day_agenda, 1)
+        agenda_side.addWidget(self.month_summary)
         agenda_side.addWidget(legend)
 
         layout.addLayout(agenda_side, 2)
@@ -956,6 +993,36 @@ class ImportantTaskManager(QMainWindow):
     def refresh_calendar(self):
         self.apply_calendar_marks()
         self.refresh_day_agenda()
+        self.refresh_month_summary()
+
+    def refresh_month_summary(self, *_):
+        """Show the unpaid bills and their total for the shown month."""
+
+        if not hasattr(self, "month_summary"):
+            return
+
+        year = self.calendar.yearShown()
+        month = self.calendar.monthShown()
+
+        unpaid, total, paid = month_bill_summary(
+            self.all_tasks, year, month
+        )
+
+        month_name = date(year, month, 1).strftime("%B %Y").upper()
+
+        if unpaid:
+            detail = f"{unpaid} UNPAID  ·  ${total:,.2f}"
+        elif paid:
+            detail = "All bills paid"
+        else:
+            detail = "No bills this month"
+
+        if paid and unpaid:
+            detail += f"  ·  {paid} PAID"
+
+        self.month_summary.setText(
+            f"{month_name} BILLS\n{detail}"
+        )
 
     def apply_calendar_marks(self, *_):
         """Colour every day that has tasks or bills due."""

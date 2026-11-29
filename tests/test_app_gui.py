@@ -1015,3 +1015,30 @@ def test_add_bill_without_due_date_is_rejected(window, monkeypatch):
 
     assert warnings and "due date" in warnings[0].lower()
     assert list_tasks() == []
+
+
+def test_month_summary_follows_the_shown_page(window):
+    create_task(
+        "Rent",
+        due_date=today_text(),
+        is_bill=True,
+        amount=1200,
+    )
+    window.load_tasks()
+
+    summary = window.month_summary.text()
+
+    assert "UNPAID" in summary
+    assert "$1,200.00" in summary
+
+    today = QDate.currentDate()
+    year, month = today.year(), today.month()
+
+    if month == 12:
+        year, month = year + 1, 1
+    else:
+        month += 1
+
+    window.calendar.setCurrentPage(year, month)
+
+    assert "No bills this month" in window.month_summary.text()
